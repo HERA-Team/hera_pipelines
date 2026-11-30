@@ -387,10 +387,14 @@ class ManagerApp(App):
     def action_pipeline_status(self):
         if not (night := self.need_night()):
             return
-        if not (command := self.manager.pipeline_status_command(night)):
+        # once prune has bundled the makeflow's wrappers and logs, pipeline_status.py finds nothing to report on, so
+        # show the report prune saved just before
+        if report := self.manager.saved_status_report(night.jd):
+            self.run_suspended(LESS + [str(report)])
+        elif command := self.manager.pipeline_status_command(night):
+            self.run_suspended(['bash', '-c', f'{shlex.join(command)} 2>&1 | {shlex.join(LESS)}'])
+        else:
             self.notify(f'{night.jd} has not begun a makeflow yet.', severity='warning')
-            return
-        self.run_suspended(['bash', '-c', f'{shlex.join(command)} 2>&1 | {shlex.join(LESS)}'])
 
     def action_approve(self):
         if not (night := self.need_night()):

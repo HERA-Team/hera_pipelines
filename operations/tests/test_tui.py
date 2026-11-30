@@ -1,6 +1,7 @@
 """The TUI, driven by Textual's test pilot against fake screens: its keys do what they say."""
 import asyncio
 import datetime
+from pathlib import Path
 
 import pytest
 
@@ -188,3 +189,23 @@ def test_dialogs_fit(manager):
                 await pilot.press('escape')
                 await settle(app, pilot)
     asyncio.run(go())
+
+
+def test_status_is_the_saved_report_once_pruned(manager, monkeypatch):
+    shown = []
+    monkeypatch.setattr(ManagerApp, 'run_suspended', lambda app, command, hint='': shown.append(command))
+    finish(manager.config.state_dir(JD), 'stage', 'build', 'run')
+    drive(manager, 'p')
+    assert 'pipeline_status.py' in shown[-1][-1]  # the makeflow folder still has its logs, for hera_opm to read
+
+    report = manager.config.makeflow_dir(JD) / f'pipeline_status_report_{JD}.txt'  # as prune saves it
+    report.parent.mkdir(parents=True)
+    report.write_text('the report\n')
+    drive(manager, 'p')
+    assert shown[-1][-1] == str(report)
+
+    cold = Path(manager.config.cold_root) / f'{JD}_analysis' / 'makeflow' / report.name  # as archive copies it
+    cold.parent.mkdir(parents=True)
+    report.rename(cold)
+    drive(manager, 'p')
+    assert shown[-1][-1] == str(cold)

@@ -874,6 +874,14 @@ class Manager:
         return ['pipeline_status.py', '--config_file', str(step.toml), '--working_dir',
                 str(self.config.makeflow_dir(night.jd))]
 
+    def saved_status_report(self, jd):
+        """The status report prune saved for the night's makeflow (common.sh's pack_makeflow_folder), just before
+        bundling the wrappers and logs pipeline_status.py reads: in the makeflow folder, or else in its copy in cold
+        storage (common.sh's COLD_DIR). None if there's neither."""
+        name = f'pipeline_status_report_{jd}.txt'
+        cold = Path(self.config.cold_root) / f'{jd}_analysis' / 'makeflow' / name
+        return next((path for path in (self.config.makeflow_dir(jd) / name, cold) if path.exists()), None)
+
 
 ##############################################################################################################
 # command line
