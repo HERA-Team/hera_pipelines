@@ -1,6 +1,7 @@
 """The TUI, driven by Textual's test pilot against fake screens: its keys do what they say."""
 import asyncio
 import datetime
+import re
 from pathlib import Path
 
 import pytest
@@ -209,3 +210,17 @@ def test_status_is_the_saved_report_once_pruned(manager, monkeypatch):
     report.rename(cold)
     drive(manager, 'p')
     assert shown[-1][-1] == str(cold)
+
+
+def test_the_free_space_shown(manager):
+    async def status_line():
+        app = ManagerApp(manager)
+        async with app.run_test(size=(160, 40)) as pilot:
+            await settle(app, pilot)
+            return str(app.query_one('#status').content)
+
+    Path(manager.config.nights_root).mkdir(parents=True)
+    status = asyncio.run(status_line())
+    assert re.search(r'\d TB free', status) and 'cold storage' not in status  # cold_root isn't there until archive
+    Path(manager.config.cold_root).mkdir(parents=True)
+    assert re.search(r'\d TB free   cold storage \d+\.\d TB free', asyncio.run(status_line()))

@@ -167,13 +167,14 @@ class ManagerApp(App):
                     self.manager.take_lock()  # so that this one takes over once the other has gone
                 self.manager.tick()
             nights = self.manager.nights()
-            free_tb = self.manager.free_tb()
+            free_tb = self.manager.free_tb(), self.manager.free_tb('cold_root')
         except Exception as error:  # keep polling through a bad read (Lustre hiccup, half-written file, ...)
             self.manager.log(f'refresh failed: {error!r}')
-            nights, free_tb = self.nights, None
+            nights, free_tb = self.nights, (None, None)
         self.call_from_thread(self.show, nights, free_tb)
 
     def show(self, nights, free_tb):
+        """free_tb: the free space where the nights are, and in cold storage."""
         self.nights = nights
         table = self.query_one('#nights', DataTable)
         selected = self.selected_jd()
@@ -199,8 +200,11 @@ class ManagerApp(App):
                       f'   to review {sum(s.status == "review" for s in states)}'
                       f'   failed {sum(s.status in ("failed", "lost") for s in states)}'
                       f'   done {sum(s.status == "done" for s in states)}/{len(states)}')
-        if free_tb is not None:
-            status.append(f'   {free_tb:.1f} TB free')
+        nights_free, cold_free = free_tb
+        if nights_free is not None:
+            status.append(f'   {nights_free:.1f} TB free')
+        if cold_free is not None:
+            status.append(f'   cold storage {cold_free:.1f} TB free')
         status.append(f'   {self.manager.host}', style='dim')
         if problem := self.manager.launch_problem():
             status.append(f'\nNOTHING CAN LAUNCH: {problem}', style='bold red')

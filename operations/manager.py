@@ -614,9 +614,10 @@ class Manager:
         index = self.config.step_names.index(state.step)  # waiting: since the step before ended
         return markers.steps[self.config.step_names[index - 1]].ended if index else None
 
-    def free_tb(self):
+    def free_tb(self, root='nights_root'):
+        """The free space, in TB, where one of the [paths] is (None if it can't be read, as before it exists)."""
         try:
-            return shutil.disk_usage(self.config.nights_root).free / 1e12
+            return shutil.disk_usage(getattr(self.config, root)).free / 1e12
         except (OSError, TypeError):
             return None
 
