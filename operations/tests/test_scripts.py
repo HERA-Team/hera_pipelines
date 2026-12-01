@@ -153,6 +153,21 @@ def test_run_activates_the_tomls_conda_environment(config_path, tmp_path):
     assert result.returncode != 0 and 'could not conda activate broken' in result.stderr
 
 
+def test_run_gives_the_jobs_a_time_limit(config_path):
+    for name in ('stage', 'build'):
+        assert step(name, config_path).returncode == 0
+    result = step('run', config_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'SBATCH_TIMELIMIT=25:00:00' in result.stdout  # [makeflow] time_limit, as the fake makeflow_nrao.sh saw it
+
+    cfg = toml.load(config_path)
+    del cfg['makeflow']['time_limit']  # it's optional: without it, slurm uses the partition's default
+    config_path.write_text(toml.dumps(cfg))
+    result = step('run', config_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'SBATCH_TIMELIMIT=<unset>' in result.stdout
+
+
 def test_placeholders_refused(tmp_path):
     config_path = write_config(tmp_path)
     config_path.write_text(config_path.read_text().replace(str(tmp_path / 'nights'), 'FILL_ME_IN'))

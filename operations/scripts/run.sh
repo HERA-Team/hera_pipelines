@@ -26,9 +26,14 @@ if (( ${#errors[@]} )); then
 fi
 
 max_jobs=${MAX_JOBS:-$(cfg makeflow max_jobs)}
+# [makeflow] time_limit (optional) is the slurm time limit for every job that doesn't ask for its own (with --time in
+# its action's extra_batch_options): sbatch reads it from SBATCH_TIMELIMIT
+time_limit=$(cfg makeflow time_limit 2> /dev/null || true)
+[[ -z "${time_limit}" ]] || export SBATCH_TIMELIMIT=${time_limit}
 activate_conda_env "${toml}"  # so that makeflow, and the jobs it submits, run in the toml's conda environment
 echo "Running makeflow_nrao.sh ${makeflow} ${max_jobs} in ${MAKEFLOW_DIR}, in conda environment" \
-     "${CONDA_DEFAULT_ENV:-<none>}, at $(date)"
+     "${CONDA_DEFAULT_ENV:-<none>}, with a time limit of ${SBATCH_TIMELIMIT:-<the partition default>} per job," \
+     "at $(date)"
 status=0
 makeflow_nrao.sh "${makeflow}" "${max_jobs}" || status=$?
 

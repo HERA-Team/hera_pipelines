@@ -27,6 +27,7 @@ running = 2
 
 [makeflow]
 max_jobs = 200
+time_limit = "25:00:00"
 
 [manager]
 name = "Example"

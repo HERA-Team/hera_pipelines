@@ -36,6 +36,8 @@ running = 4                   # makeflows at once
 
 [makeflow]
 max_jobs = 100                # makeflow_nrao.sh's cap on simultaneous jobs (can be changed when rerunning a night)
+time_limit = "25:00:00"       # slurm's time limit for each job (the hera partition's default is its 100-day maximum): an hour
+                              # past the toml's timeout, so that stops a task that runs too long first, leaving its .log.error
 
 [staging]
 librarian = "local"           # the librarian connection that stages the raw data
