@@ -50,7 +50,7 @@ Every step runs through `scripts/step.sh`, which records how it went in `{state_
 
 `step.sh` refuses to run a step until every step before it has succeeded, or, for a step after review, until the
 night has been approved; a refusal is recorded as the step failing, with the reason in its log. The manager adds
-`{step}.launched` when it starts a screen, `{step}.requested` when you start one while its limit is full (see
+`{step}.launched` when it starts a screen, `{step}.requested` when you start one while there's no room for it (see
 `s`), `{step}.max_jobs` when you give a makeflow's job cap, `approved` (who, when, and your note), `hold`, and
 `notes` (each note you add, a line each, with when and who).
 `ls` a night's folder there to see exactly what has happened. `{state_root}/auto_mode` holds auto mode's setting, and
@@ -72,7 +72,7 @@ none of them, it shows makeflow's own count, `100 running`, which includes the q
 | key | |
 |---|---|
 | `space` | auto mode on/off: whether new nights start by themselves (those under way carry on either way) |
-| `s` | start the selected night's next step, or retry the one that failed (for a makeflow, or a step that goes right on to one, as build to run, it asks for that makeflow's job cap, which the night keeps). If the step's limit is full (say another night is staging), the night is "queued to stage" instead, and starts as soon as there's room: before anything else, and whether auto mode is on or not. `s` again takes it back. To take a night one step at a time, hold it (`h`) and press `s` for each step |
+| `s` | start the selected night's next step, or retry the one that failed (for a makeflow, or a step that goes right on to one, as build to run, it asks for that makeflow's job cap, which the night keeps). If there's no room for it, the night is "queued to stage" instead, and starts as soon as there is: before anything else, and whether auto mode is on or not. There's no room while the step's limit is full (say another night is staging), or, for a night that hasn't started, while `max_in_flight` nights are under way already or the disk is short of `min_free_tb`. `s` again takes it back. To take a night one step at a time, hold it (`h`) and press `s` for each step |
 | `a` | attach to the night's screen, and `Ctrl-T d` to come back. The TUI gives it a command key of its own, `Ctrl-T`, so this works inside the manager's screen too (whose `Ctrl-A` it leaves alone); `Ctrl-T t` types a real `Ctrl-T`. From another terminal, `screen -d <its name>` also sends you back |
 | `l` / `e` | read the current step's log / the failed makeflow jobs' logs (`:n` for the next one in `less`; not those of jobs makeflow retried until they succeeded, which have a `.out`) |
 | `p` | hera_opm's `pipeline_status.py` report, for the night's makeflow. Once the night is pruned, which bundles the logs that report reads, it's the copy prune saved just before (`pipeline_status_report_{JD}.txt` in the makeflow folder, or in cold storage) |
@@ -144,8 +144,9 @@ Make an `operations/` folder beside the pipeline's toml, holding:
     progress and asks for a job cap), and `limit` (an entry in `[limits]` capping how many nights may be in this
     step, and any other step with the same limit, at once).
   - `[limits]`: `max_in_flight` (nights started but not yet done) and `min_free_tb` (free space on `nights_root`
-    below which no new night starts), optionally `cold_min_free_tb` (archive fails, copying nothing, unless
-    `cold_root` would still have this much free after the night's copy), plus the limits the steps name.
+    below which no new night starts), which even a night started by hand waits for; optionally `cold_min_free_tb`
+    (archive fails, copying nothing, unless `cold_root` would still have this much free after the night's copy); and
+    the limits the steps name.
   - `[makeflow]`: `max_jobs`, and optionally `time_limit`, slurm's time limit for each job that doesn't set its own
     with `--time` in its action's `extra_batch_options` (`run.sh` passes it to sbatch as `SBATCH_TIMELIMIT`;
     without it, a job gets its partition's default, which at NRAO is the `hera` partition's 100-day maximum).

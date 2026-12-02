@@ -354,10 +354,9 @@ class ManagerApp(App):
             self.start_step(step, night.jd)
 
     def start_step(self, step, jd, max_jobs=None):
-        if full := self.attempt(self.manager.launch, step, jd, max_jobs=max_jobs):
-            limit = self.manager.config.step(step).limit
-            self.notify(f"[limits] {limit} is full ({', '.join(full)}), so {jd} is queued to {step}: it starts as soon "
-                        f"as there's room (s again takes it back).")
+        if reason := self.attempt(self.manager.launch, step, jd, max_jobs=max_jobs):
+            self.notify(f"{jd} is queued to {step} ({reason}): it starts as soon as there's room (s again takes it "
+                        f"back).")
 
     def run_suspended(self, command, hint=''):
         """Hand the terminal over to a command (screen, less), and come back when it exits."""

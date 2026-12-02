@@ -401,7 +401,8 @@ def plan_actions(states, config, auto, live_sessions=(), free_tb=None):
     it, up to review, and after approval to the end; and, with auto on, new nights start too. A step with a limit
     waits until fewer than that many nights are in it (or in any other step sharing its limit), and a new night's
     first step starts only while fewer than max_in_flight nights are under way and (if min_free_tb is set) the disk
-    has room. Nothing failed or lost is retried, and nothing held is started, unless it was queued by hand.
+    has room, even if it was queued by hand. Nothing failed or lost is retried, and nothing held is started, unless
+    it was queued by hand.
     """
     busy = {limit: len(jds) for limit, jds in in_limits(states, config).items()}
     in_flight = sum(s.in_flight for s in states)
@@ -417,8 +418,8 @@ def plan_actions(states, config, auto, live_sessions=(), free_tb=None):
         if step.limit and busy[step.limit] >= config.limits[step.limit]:
             continue
         if new:
-            if not s.requested and (in_flight >= config.max_in_flight or not disk_ok):
-                continue  # (one started by hand needn't wait for these, as it wouldn't have with room to start)
+            if in_flight >= config.max_in_flight or not disk_ok:
+                continue
             in_flight += 1
         if step.limit:
             busy[step.limit] += 1
@@ -709,9 +710,9 @@ class Manager:
     # ----- actions -----
 
     def launch(self, step, jd, max_jobs=None, live_sessions=None):
-        """Start one step for one night by hand, in its own screen, or, while the step's limit is full, queue it: the
-        scheduler then starts it as soon as there's room, before anything else and whether auto is on or not.
-        Returns the nights filling the limit if it was queued (and [] if it started).
+        """Start one step for one night by hand, in its own screen, or, while there's no room for it (see
+        queue_reason), queue it: the scheduler then starts it as soon as there's room, before anything else and
+        whether auto is on or not. Returns why it was queued (and None if it started).
 
         max_jobs is a job cap for the step's makeflow, or for the one it goes right on to (see Config.job_cap_step).
         It's kept for the night, and that makeflow uses it whenever it starts (rather than [makeflow] max_jobs)."""
@@ -725,19 +726,36 @@ class Manager:
             (self.config.state_dir(jd) / f'{cap_step}.max_jobs').write_text(f'{max_jobs}\n')
             if cap_step != step.name:
                 self.log(f'{cap_step} {jd} will run at most {max_jobs} jobs at once')
-        if step.limit:
-            states = [derive_state(other, read_markers(self.config.state_dir(other), self.config.step_names), live,
-                                   self.config, self.host) for other in self.jds() if other != str(jd)]
-            full = in_limits(states, self.config)[step.limit]
-            if len(full) >= self.config.limits[step.limit]:
-                state_dir = self.config.state_dir(jd)
-                state_dir.mkdir(parents=True, exist_ok=True)
-                (state_dir / f'{step.name}.requested').write_text(f'{now().isoformat()}\n')
-                self.log(f'queued {step.name} {jd}' +
-                         f": [limits] {step.limit} = {self.config.limits[step.limit]}, and it's full ({', '.join(full)})")
-                return full
+        if reason := self.queue_reason(step, jd, live):
+            state_dir = self.config.state_dir(jd)
+            state_dir.mkdir(parents=True, exist_ok=True)
+            (state_dir / f'{step.name}.requested').write_text(f'{now().isoformat()}\n')
+            self.log(f'queued {step.name} {jd}: {reason}')
+            return reason
         self._start(step, jd, live)
-        return []
+        return None
+
+    def queue_reason(self, step, jd, live):
+        """Why the step can't start for the night yet, as the scheduler sees it (None if it can): the step's limit is
+        full, or, for a new night's first step, max_in_flight nights are under way already, or the disk is short of
+        min_free_tb."""
+        def state(night):
+            return derive_state(night, read_markers(self.config.state_dir(night), self.config.step_names), live,
+                                self.config, self.host)
+        others = [state(other) for other in self.jds() if other != str(jd)]
+        if step.limit:
+            full = in_limits(others, self.config)[step.limit]
+            if len(full) >= self.config.limits[step.limit]:
+                return f"[limits] {step.limit} = {self.config.limits[step.limit]}, and it's full ({', '.join(full)})"
+        if step is self.config.steps[0] and state(str(jd)).status == 'waiting':  # a night that hasn't started
+            in_flight = sum(s.in_flight for s in others)
+            if in_flight >= self.config.max_in_flight:
+                return f'{in_flight} nights are in flight, and [limits] max_in_flight = {self.config.max_in_flight}'
+            free_tb = self.free_tb()
+            if 0 < self.config.min_free_tb and free_tb is not None and free_tb < self.config.min_free_tb:
+                return (f'{self.config.nights_root} has {free_tb:.1f} TB free, under [limits] min_free_tb = '
+                        f'{self.config.min_free_tb}')
+        return None
 
     def job_cap(self, jd, step):
         """The job cap the night's makeflow step would run with: the one given by hand, or else [makeflow] max_jobs."""

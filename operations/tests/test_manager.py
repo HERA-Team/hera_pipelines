@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import toml
@@ -220,6 +221,8 @@ class TestPlanActions:
         nights = states(('1', 'stage', 'waiting'), ('2', 'build', 'waiting'))
         assert m.plan_actions(nights, config, auto=True, free_tb=5) == [('build', '2')]
         assert m.plan_actions(nights, config, auto=True, free_tb=50) == [('stage', '1'), ('build', '2')]
+        nights[0] = dataclasses.replace(nights[0], requested=True)  # even one queued by hand waits for room
+        assert m.plan_actions(nights, config, auto=True, free_tb=5) == [('build', '2')]
 
     def test_never_retries_or_touches_held(self, config):
         nights = states(('1', 'run', 'failed'), ('2', 'build', 'lost'), ('3', 'build', 'waiting', True))
@@ -238,11 +241,18 @@ class TestPlanActions:
         nights.append(m.NightState('0', 'stage', 'active'))
         assert m.plan_actions(nights, config, auto=False) == [('run', '3'), ('build', '4')]
 
-    def test_queued_by_hand_needs_no_room_in_flight(self, config):  # max_in_flight = 3
+    def test_queued_by_hand_waits_for_room_in_flight(self, config):  # max_in_flight = 3
         nights = states(('1', 'run', 'review'), ('2', 'run', 'review'), ('3', 'run', 'review'), ('4', 'stage', 'waiting'),
                         ('5', 'stage', 'waiting'))
-        nights[3] = dataclasses.replace(nights[3], requested=True)
-        assert m.plan_actions(nights, config, auto=True) == [('stage', '4')]
+        nights[4] = dataclasses.replace(nights[4], requested=True)
+        assert m.plan_actions(nights, config, auto=True) == []
+        nights[0], = states(('1', 'archive', 'done'))  # and then goes ahead of the queue
+        assert m.plan_actions(nights, config, auto=True) == [('stage', '5')]
+
+    def test_queued_by_hand_to_run_a_step_again_needs_no_room_in_flight(self, config):  # it's in flight already
+        nights = states(('1', 'run', 'review'), ('2', 'run', 'review'), ('3', 'stage', 'failed'))
+        nights[2] = dataclasses.replace(nights[2], requested=True)
+        assert m.plan_actions(nights, config, auto=True) == [('stage', '3')]
 
     def test_skips_a_step_whose_screen_is_open(self, config):
         nights = states(('2459861', 'build', 'waiting'))
@@ -396,8 +406,8 @@ class TestManagerActions:
         assert manager.tick() == []  # still staging, and only one night may stage at once
 
     def test_launching_by_hand_queues_while_the_limit_is_full(self, manager, screens):
-        assert manager.launch('stage', '2459861') == []
-        assert manager.launch('stage', '2459862') == ['2459861']  # staging = 1
+        assert manager.launch('stage', '2459861') is None
+        assert "[limits] staging = 1, and it's full (2459861)" in manager.launch('stage', '2459862')
         assert [name for name, _, _ in screens.launched] == ['p2test_stage_2459861']
         assert manager.night('2459862').state.label == 'queued to stage'
         assert manager.tick() == []  # auto is off, and 2459861 is still staging
@@ -419,7 +429,26 @@ class TestManagerActions:
         self.finish(manager, screens, '2459861', 'prune')
         manager.hold('2459861')  # held, it waits for you
         assert manager.tick() == []
-        assert manager.launch('archive', '2459861') == []
+        assert manager.launch('archive', '2459861') is None
+
+    def test_launching_by_hand_queues_while_there_is_no_room_in_flight(self, manager, screens):  # max_in_flight = 3
+        for jd in ('2459861', '2459862', '2459863'):
+            manager.config.state_dir(jd).mkdir(parents=True)
+            for step in ('stage', 'build', 'run'):
+                self.finish(manager, screens, jd, step)  # (waiting for review)
+        assert 'max_in_flight = 3' in manager.launch('stage', '2459864')
+        assert manager.night('2459864').state.label == 'queued to stage' and screens.launched == []
+        assert manager.tick() == []
+        manager.approve('2459861')
+        for step in ('prune', 'archive'):
+            self.finish(manager, screens, '2459861', step)
+        assert manager.tick() == [('stage', '2459864')]  # auto is off, but it was queued by hand
+
+        self.finish(manager, screens, '2459864', 'stage')
+        manager.config.max_in_flight, manager.config.min_free_tb = 10, 1e9  # and likewise while the disk is short
+        Path(manager.config.nights_root).mkdir(parents=True, exist_ok=True)
+        assert 'min_free_tb' in manager.launch('stage', '2459865')
+        assert manager.night('2459865').state.label == 'queued to stage'
 
     def test_a_queued_makeflow_keeps_its_job_cap(self, manager, screens):  # running = 2
         for jd in ('2459861', '2459862', '2459863'):
@@ -428,7 +457,7 @@ class TestManagerActions:
             self.finish(manager, screens, jd, 'build')
         for jd in ('2459861', '2459862'):
             manager.launch('run', jd)
-        assert manager.launch('run', '2459863', max_jobs=50) == ['2459861', '2459862']
+        assert 'full (2459861, 2459862)' in manager.launch('run', '2459863', max_jobs=50)
         self.finish(manager, screens, '2459861', 'run')
         assert manager.tick() == [('run', '2459863')]
         assert screens.launched[-1][0] == 'p2test_run_2459863' and screens.launched[-1][2]['MAX_JOBS'] == '50'
