@@ -92,6 +92,26 @@ none of them, it shows makeflow's own count, `100 running`, which includes the q
   then `s` to run it again.
 - **A night isn't worth finishing**: hold it (`h`) so nothing more starts for it, and clean it up by hand.
 
+## Running a night again from the start
+
+Resetting a night (`R`) removes only its markers, never data, and build refuses to build over a makeflow that has
+already run. So to run a night again from the start, at whatever point it has reached, first clear out what its last
+run left, by hand:
+
+1. If it has been archived, set its copy in cold storage aside, unless you're happy to lose it:
+   `mv {cold_root}/{JD}_analysis {cold_root}/{JD}_analysis.replaced_$(date +%Y%m%d)`. Otherwise archive copies the
+   new run over it file by file (it never deletes anything in cold storage): each file the new run makes again is
+   overwritten, and each one only the old run made is left there, so the archive ends up a mix of the two runs.
+   Delete the old copy by hand once you're happy with the new one.
+2. Delete its folder and its makeflow folder, `{nights_root}/{JD}` and `{makeflow_root}/{JD}`. Once archived,
+   they're in cold storage; before that, they hold only links to the staged raw data and what the makeflow made
+   from it. If the night folder were left, the new run would write on top of the old one's products, and any it
+   doesn't make again would stay, to be archived with the new run's.
+3. `R` from stage, then `s`. If the night hasn't been pruned yet, its raw data are still staged, so reset from build
+   instead. Either way its approval is withdrawn, so the new run waits for review again. Its notes stay, and each
+   step's log is added to, so it still has the old run's too. The new run's notebooks replace the old one's in the
+   notebook output repository.
+
 ## Without the TUI
 
 The same things are available from the command line, in case you'd rather script them (`$OPS_CONFIG` can stand in
