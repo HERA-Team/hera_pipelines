@@ -1,0 +1,18 @@
+[Options]
+makeflow_type = "analysis"
+source_script = "~/.bashrc"
+conda_env = "h6c_idr3_2"
+batch_system = "slurm"
+base_cpu = 1
+base_mem = 16384
+timeout = "1h"
+path_to_do_scripts = "task_scripts"
+
+[Run]
+directory = "."  # Set by prepare_run.py.
+
+[WorkFlow]
+actions = ["CALIBRATE_NONREDUNDANT"]
+
+[CALIBRATE_NONREDUNDANT]
+args = ["{basename}", "${Run:directory}"]
