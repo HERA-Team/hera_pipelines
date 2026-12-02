@@ -50,7 +50,12 @@ max_freq_flag_frac = 0.25
 max_time_flag_frac = 0.50
 time_conv_size = 3600  # in seconds
 
+[LSTSTACK_PULSAR_MODEL_OPTS]  # Read by lst_stacked_pulsar_subtraction.ipynb
+source_yaml = "/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/metadata/sources.yaml"
+sources_to_model = ["PSR J0628-28", "PSR J0742-2822"]
+
 [SINGLE_LSTSTACK_BASELINE_REINPAINT_OPTS]  # Read directly by single_lststack_baseline_scaffolded_and_feathered_inpainter notebook
+subtract_lststack_pulsar_model = true  # subtract in the stack's flux scale before re-inpainting and abscal
 inpaint_delay = 1000.0  # in ns
 inpaint_width_factor = 0.5
 inpaint_zero_dist_weight = 1e-2
@@ -98,12 +103,13 @@ EFIELD_HEALPIX_BEAM_FILE = "/lustre/aoc/projects/hera/h6c-analysis/IDR3/beam_sim
 TAPER = "bh"
 INCLUDE_INTERLEAVE_AUTO_PS = false
 STORE_WINDOW_FUNCTIONS = false
-PSPEC_LST_AVG_RANGES = "1.0~10.0" # carves out PSR J0628-28 and PSR J0742-2822
+PSPEC_LST_AVG_RANGES = "1.0~10.0"  # LST hours used for time-averaged power spectra
 
 [WorkFlow]
 actions = [
     "SINGLE_LSTSTACK_BASELINE_FILTERED_SNR",
     "LSTSTACK_RFI_ROUND_6_NOTEBOOK",
+    "LSTSTACK_PULSAR_MODEL_NOTEBOOK",
     "SINGLE_LSTSTACK_BASELINE_REINPAINT",
     "SINGLE_BASELINE_POSTPROCESSING_AND_PSPEC",
     "MERGE_SINGLE_BASELINE_FILES",
@@ -139,8 +145,22 @@ args = [
     "${LSTSTACK_RFI_ROUND_6_OPTS:time_conv_size}",
 ]
 
+[LSTSTACK_PULSAR_MODEL_NOTEBOOK]
+mem = 96000
+ncpu = 8
+chunk_size = 1
+stride_length = "all"
+time_centered = false
+args = [
+    "{basename}",
+    "${NOTEBOOK_OPTS:toml_file}",
+    "${NOTEBOOK_TEMPLATE_OPTS:nb_template_dir}",
+    "${NOTEBOOK_OPTS:nb_output_repo}",
+    "${LSTSTACK_PULSAR_MODEL_NOTEBOOK:ncpu}",
+]
+
 [SINGLE_LSTSTACK_BASELINE_REINPAINT]
-prereqs = "LSTSTACK_RFI_ROUND_6_NOTEBOOK"
+prereqs = ["LSTSTACK_RFI_ROUND_6_NOTEBOOK", "LSTSTACK_PULSAR_MODEL_NOTEBOOK"]
 prereq_chunk_size = "all"
 args = [
     "{basename}",
