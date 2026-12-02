@@ -254,6 +254,19 @@ class TestPlanActions:
         nights[2] = dataclasses.replace(nights[2], requested=True)
         assert m.plan_actions(nights, config, auto=True) == [('stage', '3')]
 
+    def test_why_a_night_waits_for_room(self, config):  # staging = 1, max_in_flight = 3
+        nights = states(('1', 'run', 'review'), ('2', 'stage', 'active'), ('3', 'stage', 'waiting'))
+        stage = config.step('stage')
+        assert m.room_reason(stage, nights[2], nights, config, None) == "[limits] staging = 1, and it's full (2)"
+        nights[1], = states(('2', 'run', 'review'))
+        assert m.room_reason(stage, nights[2], nights, config, None) is None
+        nights += states(('4', 'build', 'active'))
+        assert m.room_reason(stage, nights[2], nights, config, None) == \
+            '3 nights are in flight, and [limits] max_in_flight = 3'
+        config.min_free_tb = 10
+        assert m.new_nights_wait(nights[:2], config, free_tb=5).endswith('5.0 TB free, under [limits] min_free_tb = 10')
+        assert m.new_nights_wait(nights[:2], config, free_tb=50) is None
+
     def test_skips_a_step_whose_screen_is_open(self, config):
         nights = states(('2459861', 'build', 'waiting'))
         assert m.plan_actions(nights, config, auto=True, live_sessions={'p2test_build_2459861'}) == []

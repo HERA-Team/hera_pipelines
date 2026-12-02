@@ -87,6 +87,7 @@ class Config:
     poll_seconds: float
     session_prefix: str
     required_host: str
+    cold_min_free_tb: float = 0.0  # (archive.sh checks it; the TUI shows it)
 
     @classmethod
     def load(cls, path):
@@ -108,7 +109,7 @@ class Config:
             raise problem(f'[workflow] steps has {REVIEW} first or last, but it belongs between two steps')
         limits_section = dict(cfg['limits'])
         max_in_flight, min_free_tb = limits_section.pop('max_in_flight'), limits_section.pop('min_free_tb')
-        limits_section.pop('cold_min_free_tb', None)  # archive.sh's to check
+        cold_min_free_tb = limits_section.pop('cold_min_free_tb', 0.0)
         default_toml = cfg['workflow'].get('toml')
         steps, after_review = [], False
         for name in names:
@@ -143,7 +144,8 @@ class Config:
                    **{key: resolve(cfg['paths'][key]) for key in ROOTS},
                    limits=limits_section, max_in_flight=max_in_flight, min_free_tb=min_free_tb,
                    max_jobs=cfg['makeflow']['max_jobs'], poll_seconds=manager['poll_seconds'],
-                   session_prefix=manager['session_prefix'], required_host=manager['required_host'])
+                   session_prefix=manager['session_prefix'], required_host=manager['required_host'],
+                   cold_min_free_tb=cold_min_free_tb)
 
     @property
     def step_names(self):
@@ -393,6 +395,38 @@ def in_limits(states, config):
     return nights
 
 
+def ready_to_start(s, config, auto):
+    """Whether the scheduler starts the night's next step once there's room for it: it was queued by hand, or it's
+    waiting for it and not held, and either the night is under way or auto is on."""
+    new = s.step == config.steps[0].name and s.status == 'waiting'  # a night that hasn't started
+    return s.requested or (s.status == 'waiting' and not s.held and (auto or not new))
+
+
+def new_nights_wait(states, config, free_tb):
+    """Why no night that hasn't started may start now (None if one may): max_in_flight nights are under way already,
+    or the disk where the nights are is short of min_free_tb (free_tb, None if unknown)."""
+    in_flight = sum(s.in_flight for s in states)
+    if in_flight >= config.max_in_flight:
+        return f'{in_flight} nights are in flight, and [limits] max_in_flight = {config.max_in_flight}'
+    if config.min_free_tb > 0 and free_tb is not None and free_tb < config.min_free_tb:
+        return f'{config.nights_root} has {free_tb:.1f} TB free, under [limits] min_free_tb = {config.min_free_tb:g}'
+    return None
+
+
+def room_reason(step, night, states, config, free_tb):
+    """Why the step can't start for the night (its NightState) now for want of room, as plan_actions sees it (None
+    if there's room): the step's limit is full, or, for a night that hasn't started, new_nights_wait says why.
+    states are the nights' (the night's own is left out)."""
+    others = [s for s in states if s.jd != night.jd]
+    if step.limit:
+        full = in_limits(others, config)[step.limit]
+        if len(full) >= config.limits[step.limit]:
+            return f"[limits] {step.limit} = {config.limits[step.limit]}, and it's full ({', '.join(full)})"
+    if step is config.steps[0] and night.status == 'waiting':
+        return new_nights_wait(others, config, free_tb)
+    return None
+
+
 def plan_actions(states, config, auto, live_sessions=(), free_tb=None):
     """The (step, jd) launches to make now, in order. Pure.
 
@@ -412,8 +446,7 @@ def plan_actions(states, config, auto, live_sessions=(), free_tb=None):
     for s in sorted(states, key=lambda s: not s.requested):  # the queued ones first, each lot in queue order
         step = config.step(s.step)
         new = step is config.steps[0] and s.status == 'waiting'  # a night that hasn't started
-        if not (s.requested or (s.status == 'waiting' and not s.held and (auto or not new))) \
-                or config.session_name(s.step, s.jd) in live_sessions:
+        if not ready_to_start(s, config, auto) or config.session_name(s.step, s.jd) in live_sessions:
             continue
         if step.limit and busy[step.limit] >= config.limits[step.limit]:
             continue
@@ -743,19 +776,7 @@ class Manager:
             return derive_state(night, read_markers(self.config.state_dir(night), self.config.step_names), live,
                                 self.config, self.host)
         others = [state(other) for other in self.jds() if other != str(jd)]
-        if step.limit:
-            full = in_limits(others, self.config)[step.limit]
-            if len(full) >= self.config.limits[step.limit]:
-                return f"[limits] {step.limit} = {self.config.limits[step.limit]}, and it's full ({', '.join(full)})"
-        if step is self.config.steps[0] and state(str(jd)).status == 'waiting':  # a night that hasn't started
-            in_flight = sum(s.in_flight for s in others)
-            if in_flight >= self.config.max_in_flight:
-                return f'{in_flight} nights are in flight, and [limits] max_in_flight = {self.config.max_in_flight}'
-            free_tb = self.free_tb()
-            if 0 < self.config.min_free_tb and free_tb is not None and free_tb < self.config.min_free_tb:
-                return (f'{self.config.nights_root} has {free_tb:.1f} TB free, under [limits] min_free_tb = '
-                        f'{self.config.min_free_tb}')
-        return None
+        return room_reason(step, state(str(jd)), others, self.config, self.free_tb())
 
     def job_cap(self, jd, step):
         """The job cap the night's makeflow step would run with: the one given by hand, or else [makeflow] max_jobs."""

@@ -67,6 +67,12 @@ the jobs makeflow has submitted, how many slurm is running and how many are stil
 `squeue` each refresh, counting the jobs working in the night's makeflow folder. Without `squeue`, or if slurm lists
 none of them, it shows makeflow's own count, `100 running`, which includes the queued ones.
 
+The line at the top shows each limit beside what it limits: `in flight 12/12` (yellow once it's reached, red past
+it), and the free space where the nights are and in cold storage, with `min_free_tb` and `cold_min_free_tb` (red
+below them: below `cold_min_free_tb`, archive fails). Whenever a night that would otherwise start can't, for want of
+room in flight or on disk, a line below says why (`NEW NIGHTS WAIT: ...`). A night waiting for room, whether in its
+step's limit, in flight, or on disk, also says so, and why, in its details.
+
 ## Keys
 
 | key | |

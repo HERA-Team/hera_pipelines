@@ -21,7 +21,8 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Footer, Input, Label, RichLog, Static
 
-from manager import DETACH_KEYS, Config, Manager, add_to_queue, format_age, in_limits, short_host
+from manager import (DETACH_KEYS, Config, Manager, add_to_queue, format_age, in_limits, new_nights_wait,
+                     ready_to_start, room_reason, short_host)
 
 # less, whatever $LESS says: -+F and -+X turn off its -F (quit at once if it all fits on the screen, so it would flash
 # past) and -X (leave the screen as it is, so it would draw over the TUI)
@@ -128,6 +129,7 @@ class ManagerApp(App):
         self.manager = manager
         self.title = f'{manager.config.name} nights'
         self.nights = []
+        self.free_tb = None, None  # the free space where the nights are, and in cold storage (None if unknown)
         self.shown = 0  # how many of the manager's messages are already in the events log
         self.busy = threading.Lock()  # so that the scheduler (in its thread) and a keypress never launch at once
 
@@ -177,7 +179,7 @@ class ManagerApp(App):
 
     def show(self, nights, free_tb):
         """free_tb: the free space where the nights are, and in cold storage."""
-        self.nights = nights
+        self.nights, self.free_tb = nights, free_tb
         table = self.query_one('#nights', DataTable)
         selected = self.selected_jd()
         table.clear()
@@ -197,21 +199,32 @@ class ManagerApp(App):
         busy = in_limits(states, config)
         for limit, cap in config.limits.items():  # e.g. how many nights are staging, and how many running makeflows
             status.append(f'   {limit} {len(busy[limit])}/{cap}')
-        status.append(f'   in flight {sum(s.in_flight for s in states)}/{config.max_in_flight}'
-                      f'   to review {sum(s.status == "review" for s in states)}'
+        # each limit on new nights beside what it limits, yellow when it's reached, red when it's passed
+        in_flight = sum(s.in_flight for s in states)
+        status.append('   in flight ')
+        status.append(f'{in_flight}/{config.max_in_flight}', style='bold red' if in_flight > config.max_in_flight
+                      else 'bold yellow' if in_flight == config.max_in_flight else '')
+        status.append(f'   to review {sum(s.status == "review" for s in states)}'
                       f'   failed {sum(s.status in ("failed", "lost") for s in states)}'
                       f'   done {sum(s.status == "done" for s in states)}/{len(states)}')
         nights_free, cold_free = free_tb
-        if nights_free is not None:
-            status.append(f'   {nights_free:.1f} TB free')
-        if cold_free is not None:
-            status.append(f'   cold storage {cold_free:.1f} TB free')
+        for label, free, minimum in (('', nights_free, config.min_free_tb),
+                                     ('cold storage ', cold_free, config.cold_min_free_tb)):
+            if free is not None:
+                status.append(f'   {label}')
+                status.append(f'{free:.1f} TB free' + (f' (min {minimum:g})' if minimum > 0 else ''),
+                              style='bold red' if free < minimum else '')
         status.append(f'   {self.manager.host}', style='dim')
         if problem := self.manager.launch_problem():
             status.append(f'\nNOTHING CAN LAUNCH: {problem}', style='bold red')
         elif self.manager.read_only:
             status.append(f'\nREAD-ONLY: another manager ({self.manager.other_manager}) holds '
                           f'{self.manager.lock_file}, so this one only watches until it quits', style='bold red')
+        # say what's holding back the nights that would otherwise start (those queued by hand, or any, with auto on)
+        first = config.steps[0].name
+        if any(s.step == first and s.status == 'waiting' and ready_to_start(s, config, self.manager.auto)
+               for s in states) and (reason := new_nights_wait(states, config, nights_free)):
+            status.append(f'\nNEW NIGHTS WAIT: {reason}', style='bold yellow')
         self.query_one('#status', Static).update(status)
 
         events = self.query_one('#events', RichLog)
@@ -276,6 +289,10 @@ class ManagerApp(App):
             except ValueError:  # (a line added by hand)
                 pass
             text.append(f'{"note":8s} {when} {who}: {note}\n', style='cyan')
+        if ready_to_start(state, manager.config, manager.auto) and (reason := room_reason(
+                manager.config.step(state.step), state, [n.state for n in self.nights], manager.config,
+                self.free_tb[0])):
+            text.append(f'\nwaiting for room to {state.step}: {reason}\n', style='blue')
 
         if session := manager.session_for(night):
             text.append(f'\nscreen {session} is open (a to attach)\n', style='cyan')

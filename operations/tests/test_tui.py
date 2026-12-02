@@ -231,3 +231,21 @@ def test_the_free_space_shown(manager):
     assert re.search(r'\d TB free', status) and 'cold storage' not in status  # cold_root isn't there until archive
     Path(manager.config.cold_root).mkdir(parents=True)
     assert re.search(r'\d TB free   cold storage \d+\.\d TB free', asyncio.run(status_line()))
+
+
+def test_what_holds_new_nights_back(manager):
+    manager.config.min_free_tb = 1e9
+    Path(manager.config.nights_root).mkdir(parents=True)
+
+    async def go():
+        app = ManagerApp(manager)
+        async with app.run_test(size=(160, 40)) as pilot:
+            await settle(app, pilot)
+            return str(app.query_one('#status').content), str(app.query_one('#detail').content)
+
+    status, detail = asyncio.run(go())  # auto is off, so JD isn't held back by the disk, as it wouldn't start anyway
+    assert 'TB free (min 1e+09)' in status and 'NEW NIGHTS WAIT' not in status and 'waiting for room' not in detail
+    manager.auto = True
+    status, detail = asyncio.run(go())
+    assert 'NEW NIGHTS WAIT: ' in status and 'min_free_tb = 1e+09' in status
+    assert 'waiting for room to stage: ' in detail and 'min_free_tb = 1e+09' in detail
