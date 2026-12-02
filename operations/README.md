@@ -51,7 +51,8 @@ Every step runs through `scripts/step.sh`, which records how it went in `{state_
 `step.sh` refuses to run a step until every step before it has succeeded, or, for a step after review, until the
 night has been approved; a refusal is recorded as the step failing, with the reason in its log. The manager adds
 `{step}.launched` when it starts a screen, `{step}.requested` when you start one while its limit is full (see
-`s`), `{step}.max_jobs` when you give a makeflow's job cap, `approved` (who, when, and your note), and `hold`.
+`s`), `{step}.max_jobs` when you give a makeflow's job cap, `approved` (who, when, and your note), `hold`, and
+`notes` (each note you add, a line each, with when and who).
 `ls` a night's folder there to see exactly what has happened. `{state_root}/auto_mode` holds auto mode's setting, and
 `{state_root}/manager.lock` (the host and pid of the manager that launches things) stops a second manager from
 launching anything as well: that one only watches, and takes over once the first has quit. A lock whose process has
@@ -76,6 +77,7 @@ none of them, it shows makeflow's own count, `100 running`, which includes the q
 | `l` / `e` | read the current step's log / the failed makeflow jobs' logs (`:n` for the next one in `less`; not those of jobs makeflow retried until they succeeded, which have a `.out`) |
 | `p` | hera_opm's `pipeline_status.py` report, for the night's makeflow. Once the night is pruned, which bundles the logs that report reads, it's the copy prune saved just before (`pipeline_status_report_{JD}.txt` in the makeflow folder, or in cold storage) |
 | `y` / `h` | approve the night (its steps after review then run) / hold it, so nothing starts for it unless you start it (again to release) |
+| `c` | add a note to the night, at any time. The NOTE column shows each night's newest note, whether added this way or given when it was approved or held, and the selected night's details list every note added with `c` |
 | `n` | add nights to the queue |
 | `x` | Ctrl-C the running step. For a makeflow, that aborts its jobs |
 | `R` | reset: forget a step and the ones after it, so they run again (by themselves, unless it's the first step or the night is held). Only markers are removed, never data |
@@ -100,6 +102,7 @@ python operations/manager.py --config CONFIG status
 python operations/manager.py --config CONFIG tick --dry-run        # what the TUI would launch now
 python operations/manager.py --config CONFIG launch run 2459861 --max-jobs 100   # or queues it (see s)
 python operations/manager.py --config CONFIG approve 2459861 --note "looks fine"
+python operations/manager.py --config CONFIG note 2459861 "RFI in the first hour"
 python operations/manager.py --help                                # and the rest
 ```
 

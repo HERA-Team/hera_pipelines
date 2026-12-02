@@ -1,11 +1,12 @@
 """The full-screen interface to manager.py: a live table of the nights, what the selected one is doing, and keys to
-start, attach to, approve, hold, abort, or reset them. Quitting it never affects a running night.
+start, attach to, approve, hold, annotate, abort, or reset them. Quitting it never affects a running night.
 
     python tui.py --config <pipeline's operations config.toml>      (or: python manager.py --config ... tui)
 
 Meant to run in a screen of its own on the host the makeflows run on (see README.md).
 """
 import argparse
+import datetime
 import os
 import shlex
 import subprocess
@@ -113,6 +114,7 @@ class ManagerApp(App):
         Binding('e', 'errors', 'errors'),
         Binding('y', 'approve', 'approve'),
         Binding('h', 'hold', 'hold'),
+        Binding('c', 'note', 'note'),
         Binding('n', 'add', 'add'),
         Binding('p', 'pipeline_status', 'status'),
         Binding('x', 'abort', 'abort'),
@@ -180,10 +182,9 @@ class ManagerApp(App):
         selected = self.selected_jd()
         table.clear()
         for night in nights:
-            note = night.markers.hold if night.state.held else night.markers.approved
-            note = ' '.join((note or '').split()[1:])
             table.add_row(night.jd, Text(night.state.label, style=status_style(night.state)),
-                          str(night.progress or ''), format_age(night.since), note, key=night.jd)
+                          str(night.progress or ''), format_age(night.since), night.markers.latest_note(),
+                          key=night.jd)
         jds = [night.jd for night in nights]
         if selected in jds:
             table.move_cursor(row=jds.index(selected), scroll=False)
@@ -268,6 +269,13 @@ class ManagerApp(App):
             text.append(f'approved {night.markers.approved}\n', style='green')
         if night.markers.hold:
             text.append(f'held {night.markers.hold}\n', style='yellow')
+        for line in night.markers.notes:
+            when, who, note = (line.split(maxsplit=2) + ['', ''])[:3]
+            try:
+                when = datetime.datetime.fromisoformat(when).strftime('%m-%d %H:%M')
+            except ValueError:  # (a line added by hand)
+                pass
+            text.append(f'{"note":8s} {when} {who}: {note}\n', style='cyan')
 
         if session := manager.session_for(night):
             text.append(f'\nscreen {session} is open (a to attach)\n', style='cyan')
@@ -418,6 +426,12 @@ class ManagerApp(App):
         else:
             self.push_screen(Prompt(f'Hold {night.jd}, so nothing starts for it unless you start it? Note (optional):'),
                              lambda note: note is not None and self.attempt(self.manager.hold, night.jd, note))
+
+    def action_note(self):
+        if not (night := self.need_night()):
+            return
+        self.push_screen(Prompt(f'Add a note to {night.jd}:'),
+                         lambda note: note and self.attempt(self.manager.add_note, night.jd, note))
 
     def action_add(self):
         def add(text):

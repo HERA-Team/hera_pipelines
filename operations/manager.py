@@ -249,8 +249,24 @@ class StepRecord:
 class Markers:
     """Everything in one night's state folder."""
     steps: dict
-    approved: str | None = None  # the text of the approved marker (who, when, and any note)
-    hold: str | None = None
+    approved: str | None = None  # the text of the approved marker (when, who, and any note)
+    hold: str | None = None      # the text of the hold marker (when, and any note)
+    notes: list = dataclasses.field(default_factory=list)  # the notes added to the night, oldest first (when, who, note)
+
+    def latest_note(self):
+        """The newest note on the night (just what it says): one added to it, or the one given when it was approved
+        or held."""
+        lines = [(line, 2) for line in self.notes]  # each line is: when, who, the note
+        if self.approved:
+            lines.append((self.approved, 2))
+        if self.hold:
+            lines.append((self.hold, 1))  # (a hold doesn't say who)
+        notes = []
+        for line, n_before in lines:
+            fields = line.split(maxsplit=n_before)
+            if len(fields) > n_before:
+                notes.append((_parse_time(fields[0]) or datetime.datetime.min, fields[n_before]))
+        return sorted(notes, key=lambda note: note[0])[-1][1] if notes else ''  # (of two in one second, the later)
 
 
 def _parse_time(text):
@@ -288,7 +304,7 @@ def read_markers(state_dir, step_names):
         if (max_jobs := read(f'{step}.max_jobs')) is not None:
             record.max_jobs = int(max_jobs) if max_jobs.isdigit() else None
         steps[step] = record
-    return Markers(steps=steps, approved=read('approved'), hold=read('hold'))
+    return Markers(steps=steps, approved=read('approved'), hold=read('hold'), notes=(read('notes') or '').splitlines())
 
 
 @dataclasses.dataclass
@@ -807,6 +823,18 @@ class Manager:
         (self.config.state_dir(jd) / 'hold').write_text(f'{now().isoformat()} {note}'.rstrip() + '\n')
         self.log(f'held {jd}' + (f': {note}' if note else ''))
 
+    def add_note(self, jd, note):
+        """Add a note to one of the nights (to its notes, with when and who)."""
+        note = ' '.join(note.split())
+        if not note:
+            raise RuntimeError('the note is empty')
+        if str(jd) not in self.jds():
+            raise RuntimeError(f'{jd} is not one of the nights (add it to the queue first)')
+        self.config.state_dir(jd).mkdir(parents=True, exist_ok=True)
+        with open(self.config.state_dir(jd) / 'notes', 'a') as f:
+            f.write(f'{now().isoformat()} {os.environ.get("USER", "?")} {note}\n')
+        self.log(f'noted {jd}: {note}')
+
     def unhold(self, jd):
         (self.config.state_dir(jd) / 'hold').unlink(missing_ok=True)
         self.log(f'released {jd}')
@@ -903,9 +931,8 @@ def status_table(manager):
     nights = manager.nights()
     rows = [('JD', 'STATE', 'MAKEFLOW', 'SINCE', 'NOTE')]
     for night in nights:
-        note = night.markers.hold or night.markers.approved or ''
         rows.append((night.jd, night.state.label, str(night.progress or ''), format_age(night.since),
-                     ' '.join(note.split()[1:])))
+                     night.markers.latest_note()))
     widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
     lines = ['  '.join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in rows]
     counts = {}
@@ -943,6 +970,9 @@ def main(argv=None):
     hold = commands.add_parser('hold', help="start nothing for a night unless it's started by hand")
     hold.add_argument('jd')
     hold.add_argument('--note', default='')
+    note = commands.add_parser('note', help='add a note to a night')
+    note.add_argument('jd')
+    note.add_argument('note', nargs='+')
     unhold = commands.add_parser('unhold', help='release a held night')
     unhold.add_argument('jd')
     unqueue = commands.add_parser('unqueue', help="take back a night's queued step (see launch)")
@@ -989,6 +1019,8 @@ def main(argv=None):
             manager.approve(args.jd, args.note)
         elif args.command == 'hold':
             manager.hold(args.jd, args.note)
+        elif args.command == 'note':
+            manager.add_note(args.jd, ' '.join(args.note))
         elif args.command == 'unhold':
             manager.unhold(args.jd)
         elif args.command == 'unqueue':

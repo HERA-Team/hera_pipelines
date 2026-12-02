@@ -488,6 +488,21 @@ class TestManagerActions:
         manager.abort('2459861')
         assert screens.interrupted == ['p2test_stage_2459861']
 
+    def test_notes(self, manager):
+        jd = '2459861'
+        with pytest.raises(RuntimeError, match='not one of the nights'):
+            manager.add_note(jd, 'bad RFI')
+        m.add_to_queue(manager.config.nights_file, [jd])
+        with pytest.raises(RuntimeError, match='empty'):
+            manager.add_note(jd, '  ')
+        manager.add_note(jd, 'bad RFI\nat the start')  # (each note is one line of the notes file)
+        assert m.main(['--config', str(manager.config.path), 'note', jd, 'rerun', 'after', 'the', 'fix']) == 0
+        notes = manager.night(jd).markers.notes
+        assert [line.split(maxsplit=2)[2] for line in notes] == ['bad RFI at the start', 'rerun after the fix']
+        assert manager.night(jd).markers.latest_note() == 'rerun after the fix'
+        manager.reset(jd, 'stage')  # notes aren't markers of what has run, so they stay
+        assert len(manager.night(jd).markers.notes) == 2
+
     def test_step_settings_refuse_out_of_order_or_unapproved(self, manager):
         settings = manager.step_settings('stage', '2459861')
         assert settings['script'] == EXAMPLE_CONFIG.parent / 'stage.sh' and settings['refusal'] == ''
@@ -543,3 +558,15 @@ class TestManagerActions:
         manager.host = 'login1'
         manager.take_lock()
         assert manager.read_only and manager.other_manager is None and not manager.lock_file.exists()
+
+
+def test_the_latest_note():
+    def at(minute):
+        return f'2026-12-02T12:{minute:02d}:00'
+    notes = [f'{at(1)} josh bad RFI', f'{at(3)} josh rerun it']
+    assert m.Markers(steps={}).latest_note() == ''
+    assert m.Markers(steps={}, notes=notes).latest_note() == 'rerun it'
+    assert m.Markers(steps={}, notes=notes, approved=f'{at(5)} josh looks fine').latest_note() == 'looks fine'
+    assert m.Markers(steps={}, notes=notes, approved=f'{at(5)} josh').latest_note() == 'rerun it'  # approved, no note
+    assert m.Markers(steps={}, notes=notes, hold=f'{at(4)} wait for the fix').latest_note() == 'wait for the fix'
+    assert m.Markers(steps={}, notes=notes, hold=f'{at(2)} wait').latest_note() == 'rerun it'

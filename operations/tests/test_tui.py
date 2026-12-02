@@ -130,6 +130,13 @@ def test_reset_removes_markers(manager):
     assert sorted(p.name for p in state_dir.iterdir()) == ['hold', 'stage.exit', 'stage.started']
 
 
+def test_adding_a_note(manager):
+    drive(manager, 'c', list('bad RFI'), 'enter')
+    assert manager.night(JD).markers.latest_note() == 'bad RFI'
+    drive(manager, 'c', 'enter')  # an empty note adds nothing
+    assert len(manager.night(JD).markers.notes) == 1
+
+
 def test_adding_nights(manager):
     drive(manager, 'n', list('2459862 2459863'), 'enter')
     assert m.read_queue(manager.config.nights_file) == [JD, '2459862', '2459863']
