@@ -19,8 +19,6 @@ LST_STACK_DIR=$(cd "$(dirname "$fn")" && pwd)
 
 # The fit forks workers, so use one BLAS thread per worker.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
-export SAVE_MODELS=TRUE WRITE_SUBTRACTED_FILES=FALSE
-unset NOTEBOOK_SETTINGS
 
 model_dir="${LST_STACK_DIR}/lst_stacked_pulsar_model"
 mkdir -p "$model_dir"
