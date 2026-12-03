@@ -59,7 +59,7 @@ broadcast_level_cut = 5.0  # broadcast screen: allocation median z of the cross-
 broadcast_step_cut = 10.0  # ...and the step z at the edges of its run, both in theoretical noise units
 broadcast_band_ratio_cut = 1.5  # ...and the whole high band is flagged where its median coherence is this many times the prediction
 
-[ANT_CLASS_BOUNDS]  # Read directly by the file_sky_calibration and full_day_antenna_flagging notebooks
+[ANT_CLASS_BOUNDS]  # Read directly by the file_sky_calibration and full_day_antenna_flagging notebooks (deco_max_bad also by calibration_smoothing)
 am_corr_bad = 0.35
 am_corr_suspect = 0.45
 am_xpol_bad = -0.1
@@ -326,7 +326,7 @@ suffix = "sum.ant_class.csv"
 label = "Antenna Classifications"
 kind = "metrics"
 produced_by = "FILE_SKY_CAL_NOTEBOOK"
-consumed_by = ["FULL_DAY_ANTENNA_FLAGGING_NOTEBOOK"]
+consumed_by = ["FULL_DAY_ANTENNA_FLAGGING_NOTEBOOK", "CALIBRATION_SMOOTHING_NOTEBOOK"]
 retention = "archive"
 
 [DATA_PRODUCTS.SKY_CAL]
