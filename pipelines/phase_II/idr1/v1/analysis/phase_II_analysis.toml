@@ -175,10 +175,10 @@ subtract_fg_model = false  # ...and their smooth foreground models too
 
 [FULL_DAY_RFI_PI_DLYFILT_OPTS]  # Read directly by the full_day_rfi_pI_dlyfilt notebook (was H6C round 4)
 min_samp_frac = 0.1  # baselines with fewer median nsamples (over unflagged cells) than this fraction of the autocorrelations' are left out
-z_thresh = 4.0
-ws_z_thresh = 2.0
+nsigma = 3.5  # single samples are flagged when their rephased SNR has a magnitude that noise exceeds as rarely as a Gaussian exceeds this many sigma
+ws_nsigma = 2.5  # the watershed flags neighbors of flags whose rephased SNRs have a magnitude that noise exceeds as rarely as a Gaussian exceeds this many sigma
 avg_z_thresh = 1.0
-time_conv_size = 360.0  # in seconds; the longest stretch in time tested for a low-level average excess
+time_conv_nsigma = 5.0  # stretches in time are flagged when the complex sum of their rephased SNRs has a magnitude that noise exceeds as rarely as a Gaussian exceeds this many sigma
 
 [FULL_DAY_RFI_PI_FRF_OPTS]  # Read directly by the full_day_rfi_pI_FRF notebook (was H6C round 5)
 min_samp_frac = 0.1
@@ -488,9 +488,9 @@ consumed_by = ["PER_NIGHT_SOURCE_FILTERING_NOTEBOOK"]
 [DATA_PRODUCTS.REPHASING_SOURCES]
 label = "Bright Sources for Coherent Rephasing"
 filename = "/lustre/aoc/projects/hera/phase-II-analysis/idr1/src/hera_pipelines/pipelines/phase_II/idr1/v1/analysis/source_catalogs/rephasing_sources.yaml"  # read by the notebooks (an absolute path)
-note = "External input, versioned with this pipeline: the bright sources the pI SNRs are coherently rephased to in the two pI RFI rounds, with each round's window around transit (H6C's hardcoded tables)."
+note = "External input, versioned with this pipeline: the bright sources the pI SNRs are coherently rephased to in the delay-filtered pI RFI round, with each one's window around transit (H6C's hardcoded table), and the Moon, with its minimum altitude."
 kind = "external"
-consumed_by = ["FULL_DAY_RFI_PI_DLYFILT_NOTEBOOK", "FULL_DAY_RFI_PI_FRF_NOTEBOOK"]
+consumed_by = ["FULL_DAY_RFI_PI_DLYFILT_NOTEBOOK"]
 
 [DATA_PRODUCTS.SOURCE_MODELS]
 label = "Per-Night Polarized Source Models"
@@ -541,18 +541,10 @@ retention = "archive"
 [DATA_PRODUCTS.FLAGS_PI_FRF]
 label = "Delay + FR-Filtered pI Flags"
 filename = "single_baseline_files/zen.{JD}.flag_waterfall_pI_FRF.h5"  # read by the notebooks: per-day
-note = "Was H6C round 5. The night's final flag waterfall: the union of the flags on the coherently rephased and on the incoherently averaged FR-filtered pI z-scores (each also written alongside as zen.{JD}.{source}.flag_waterfall_pI_FRF.h5 and zen.{JD}.incoherent.flag_waterfall_pI_FRF.h5, as in H6C). It contains every earlier round's flags, which seed it. The single-baseline data are then inpainted under it, and both go to LST stacking."
+note = "Was H6C round 5, without its rephasing to bright sources. The night's final flag waterfall: the flags on the incoherently averaged FR-filtered pI z-scores. It contains every earlier round's flags, which seed it. The single-baseline data are then inpainted under it, and both go to LST stacking."
 kind = "metrics"
 produced_by = "FULL_DAY_RFI_PI_FRF_NOTEBOOK"
 consumed_by = ["SINGLE_BASELINE_WIENER_INPAINT_NOTEBOOK"]
-retention = "keep"
-
-[DATA_PRODUCTS.SOURCE_FLAGS_PI_FRF]
-label = "Per-Source Delay + FR-Filtered pI Flags"
-filename = "single_baseline_files/zen.{JD}.{source}.flag_waterfall_pI_FRF.h5"
-note = "One flag waterfall per rephasing source, before they are unioned into the night's final flags. Kept for the record, as in H6C round 5; nothing downstream reads them."
-kind = "metrics"
-produced_by = "FULL_DAY_RFI_PI_FRF_NOTEBOOK"
 retention = "keep"
 
 [DATA_PRODUCTS.SINGLE_BASELINE_SKY_MODEL]
@@ -724,13 +716,13 @@ args = ["{basename}",
         "${NOTEBOOK_OPTS:nb_template_dir}",
         "${NOTEBOOK_OPTS:nb_output_repo}"]
 
-[FULL_DAY_RFI_PI_FRF_NOTEBOOK]  # once per night: flags the FR-filtered pI z-scores, rephased to bright sources and incoherently averaged; the night's final flags (H6C full_day_rfi_round_5)
+[FULL_DAY_RFI_PI_FRF_NOTEBOOK]  # once per night: flags the FR-filtered pI z-scores, incoherently averaged over baselines; the night's final flags (H6C full_day_rfi_round_5, without its rephasing to bright sources)
 prereqs = "SINGLE_BASELINE_PI_FRF_SNR_NOTEBOOK"
 prereq_chunk_size = "all"
 chunk_size = 1
 stride_length = "all"
 time_centered = false
-mem = 128000  # as in H6C
+mem = 48000  # as for the sky-filtered round: only sums over baselines are held in memory, not every baseline's SNRs
 args = ["{basename}",
         "${NOTEBOOK_OPTS:toml_file}",
         "${NOTEBOOK_OPTS:nb_template_dir}",

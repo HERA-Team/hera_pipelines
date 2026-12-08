@@ -2,7 +2,7 @@
 set -e
 
 # Runs full_day_rfi_pI_FRF.ipynb once per night (on the night's first file, with every
-# SINGLE_BASELINE_PI_FRF_SNR_NOTEBOOK job as a prereq), combining the night's FR-filtered pI SNRs, rephased to bright sources and incoherently averaged, into the night's final flags (H6C full_day_rfi_round_5).
+# SINGLE_BASELINE_PI_FRF_SNR_NOTEBOOK job as a prereq), combining the night's FR-filtered pI SNRs, incoherently averaged over baselines, into the night's final flags (H6C full_day_rfi_round_5, without its rephasing to bright sources).
 
 src_dir="$(dirname "$0")"
 source ${src_dir}/_common.sh
