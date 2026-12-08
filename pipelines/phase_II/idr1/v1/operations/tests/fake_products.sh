@@ -28,7 +28,7 @@ echo "map" > single_baseline_files/corner_turn_map.yaml
 for round in sky_filtered pI_dlyfilt pI_FRF; do
     echo "flags" > single_baseline_files/zen.${jd}.flag_waterfall_${round}.h5
 done
-echo "flags" > single_baseline_files/zen.${jd}.3C_286.flag_waterfall_pI_FRF.h5
+echo "flags" > single_baseline_files/zen.${jd}.3C_286.flag_waterfall_pI_dlyfilt.h5
 echo "model" > single_baseline_files/phased.${jd}.3C_286.fg_model.uvh5
 
 bash "$(dirname "${toml}")/task_scripts/do_CLEANUP.sh" "$1" "${toml}"

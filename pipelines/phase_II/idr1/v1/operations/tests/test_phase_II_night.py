@@ -80,7 +80,7 @@ def test_a_night_from_staging_to_archived(config_path):
     left = [f for f in files(night) if not f.endswith('.contents.txt')]
     assert left == sorted(['COLD_STORAGE_INFO.txt', f'{JD}_aposteriori_flags.yaml', f'{SB}/corner_turn_map.yaml',
                            f'{SB}/zen.{JD}.flag_waterfall_sky_filtered.h5', f'{SB}/zen.{JD}.flag_waterfall_pI_dlyfilt.h5',
-                           f'{SB}/zen.{JD}.flag_waterfall_pI_FRF.h5', f'{SB}/zen.{JD}.3C_286.flag_waterfall_pI_FRF.h5',
+                           f'{SB}/zen.{JD}.flag_waterfall_pI_FRF.h5', f'{SB}/zen.{JD}.3C_286.flag_waterfall_pI_dlyfilt.h5',
                            f'{SB}/phased.{JD}.3C_286.fg_model.uvh5'] + [
         f'{SB}/zen.{JD}.baseline.{bl}.sum.{suffix}'
         for bl in ('0_4', '1_5') for suffix in ('inpaint_covariance.h5', 'inpainted.uvh5', 'where_inpainted.h5')])
