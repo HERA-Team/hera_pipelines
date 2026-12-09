@@ -52,7 +52,14 @@ time_conv_size = 3600  # in seconds
 
 [LSTSTACK_PULSAR_MODEL_OPTS]  # Read by lst_stacked_pulsar_subtraction.ipynb
 source_yaml = "/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/metadata/sources.yaml"
-sources_to_model = ["PSR J0628-28", "PSR J0742-2822"]
+# PKS 0634-20's southern lobe (H6C image peak; RM 50.3 from POGS-II plus 1.7 ionospheric) leaks into J0628's window;
+# its own 0.75 h window ends before J0742's transit
+extra_sources = [{name = "PKS 0634-20 S lobe", right_ascension = "6h36m52.5s", declination = "-20d38m50.5s", rotation_measure = 52.0, lst_half_width = 0.75, max_localization_shift_deg = 0.1}]
+sources_to_model = ["PSR J0628-28", "PSR J0742-2822", "PKS 0634-20 S lobe"]
+planar_baselines = true  # the calibrated data behave as a planar array
+null_offplane = true  # removes the per-night models' mis-phasing from the true antenna heights
+null_gradient_pstokes = ["pI", "pQ"]  # pI needs them: without them J0742's held-out pI rose 13 sigma on IDR3.2
+model_freq_range = [108.0, 250.0]  # MHz, above FM only: below FM the null added power on IDR3.2
 
 [SINGLE_LSTSTACK_BASELINE_REINPAINT_OPTS]  # Read directly by single_lststack_baseline_scaffolded_and_feathered_inpainter notebook
 subtract_lststack_pulsar_model = true  # subtract in the stack's flux scale before re-inpainting and abscal
