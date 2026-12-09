@@ -1,0 +1,140 @@
+[Options]
+makeflow_type = "analysis"
+source_script = "~/.bashrc"
+base_mem = 23500
+base_cpu = 1
+timeout = "24h"
+path_to_do_scripts = "/lustre/aoc/projects/hera/h6c-analysis/IDR3/src/hera_pipelines/pipelines/h6c/idr3/v2/build-sky-model/task_scripts"
+conda_env = "h6c_idr3"
+batch_system = "slurm"
+
+[NOTEBOOK_OPTS]
+toml_file = "/lustre/aoc/projects/hera/h6c-analysis/IDR3/src/hera_pipelines/pipelines/h6c/idr3/v2/build-sky-model/build_sky_model.toml"  # this file
+nb_output_repo = '/lustre/aoc/projects/hera/h6c-analysis/IDR3/notebooks'
+
+[NOTEBOOK_TEMPLATE_OPTS]
+nb_template_dir = '/lustre/aoc/projects/hera/h6c-analysis/IDR3/src/hera_notebook_templates/notebooks'
+
+[GLOBAL_OPTS]
+FM_low_freq = 87.5  # in MHz
+FM_high_freq = 108.0  # in MHz
+eigenval_cutoff = 1e-12
+auto_fr_spectrum_file = '/lustre/aoc/projects/hera/zmartino/hera_frf/spectra_cache/spectra_cache_hera_auto.h5'
+
+[AUTO_SMOOTH_OPTS]  # 2D-DPSS auto smoothing, shared with single_lststack_baseline_pI_FRF_SNR
+auto_inpaint_delay = 50.0  # ns, for smooth auto model
+auto_gauss_fit_buffer_cut = 1e-3
+auto_blacklist_smoother_factor = 0.5
+auto_blacklist_rel_err_thresh = 1.0
+auto_blacklist_downweight = 0.1
+auto_cg_tol = 1e-6
+auto_cg_iter_lim = 500
+
+[SKY_MODEL_OPTS]  # Read by single_baseline_sky_model_2D_filter.ipynb
+delay_buffer = 200.0  # ns, added to the baseline horizon delay for the frequency-axis (delay) DPSS cut
+# Floors on the 2D DPSS box, so short baselines keep most of the mutual-coupling "X" in delay-fringe-rate space
+# (cross-correlations only: autos keep the horizon + buffer box).
+min_filter_delay = 500.0  # ns, the delay cut is max(horizon + delay_buffer, min_filter_delay)
+min_fr_half_width = 2.5  # mHz (fringe rate), the FR window's half-width is at least this
+max_bl_length = 1e10  # m, skip baselines longer than this
+gauss_fit_buffer_cut = 1e-5  # for the sky-fringe-rate buffer from the auto FR spectrum
+cg_iter_lim = 500
+model_suffix = ".sky_model.uvh5"
+# Scaffolded + feathered weighting so the 2D fit doesn't swing across wide flagged frequency gaps
+# (e.g. ORBCOMM). The feather width is set by the per-baseline delay cut; these are the relative knobs.
+feather_width_factor = 1.0
+feather_zero_dist_weight = 1e-4
+# Optionally rescale the cross visibilities to the gleam flux scale before the 2D filter, using the
+# SSM gleam/orig autocorrelation ratio (as in single_lststack_baseline_scaffolded_and_feathered_inpainter).
+apply_abscal_correction = true  # appropriate when applying to raw H6C lst products
+abscal_smooth_delay = 33.333  # ns; delay half-width for the 2D DPSS smoothing of the abscal ratio
+abscal_smooth_fringe_rate = 0.0001  # Hz; fringe-rate half-width for the 2D DPSS smoothing of the abscal ratio
+# Per-baseline sky models go in outdir/single_baseline_files/ (written by BUILD_SKY_MODEL, read by SKY_TILT_XSPEC
+# and CORNER_RETURN_2INT). To reuse v1's per-baseline models instead of rebuilding them, remove BUILD_SKY_MODEL from
+# [WorkFlow] and point this at v1's outdir (/lustre/aoc/projects/hera/h6c-analysis/abscal_models/h6c_filtered_lst_stack):
+# the remaining steps only read it, and write to CORNER_TURN_OPTS:outdir and SKY_TILT_OPTS:outdir.
+outdir = "/lustre/aoc/projects/hera/h6c-analysis/abscal_models/h6c_filtered_lst_stack_v2"
+
+[CORNER_TURN_OPTS]  # Read by corner_return_2int.py
+# Files are named by a monotonic reference JD (like the stock abscal model) so they sort by LST
+# even across the 0/2pi wrap; the true LSTs live in each file's metadata.
+fname_format = "zen.{jd:.5f}.sum.sky_model.uvh5"
+ints_per_output_file = 2
+outdir = "/lustre/aoc/projects/hera/h6c-analysis/abscal_models/h6c_filtered_lst_stack_v2"  # the all-baseline files
+
+[SKY_TILT_OPTS]  # Read by sky_tilt_xspec.py, sky_model_tilt_correction.ipynb and corner_return_2int.py
+# The LST-stacked model's ee sky is shifted from its nn sky by a small angle d(nu, LST) (abscal's ee - nn tip-tilt
+# error, averaged over the stacked nights), which calibration against the model copies into the data and which leaks
+# pI into pQ. SKY_TILT_XSPEC sums V_ee V_nn^* per baseline and LST bin; SKY_TILT_FIT fits the phase ramp across
+# baselines that the shift gives, in narrow frequency windows, and smooths it in LST and frequency; CORNER_RETURN_2INT
+# multiplies the model's ee by exp(-i kappa b.d), which moves its ee sky onto its nn sky.
+outdir = "/lustre/aoc/projects/hera/h6c-analysis/abscal_models/h6c_filtered_lst_stack_v2/sky_tilt"  # xspec/, table, notebook
+table_name = "sky_model_ee_nn_tilt.npz"
+min_bl_length = 30.0  # m; shorter baselines are not used to measure d (all baselines are corrected)
+lst_bin_hours = 0.25  # LST bin of the cross-spectrum sums and of the fits (the table is on a grid 6x finer)
+xspec_freq_range = [47.0, 234.4]  # MHz, range of the stored sums (the whole band; the FM gap is flagged)
+xspec_navg = 4  # channels per stored channel (4 x 122 kHz = 0.49 MHz)
+# d is fitted in windows of fit_window_mhz over fit_freq_range. The ee - nn shift has real structure on ~10 MHz scales
+# below 166 MHz, so the windows must be narrow (<= ~7 MHz). Runs of windows separated by a gap with no fits (the FM
+# band) are smoothed separately. The smooth correction is tabulated every fit_window_mhz / 8 between the outermost
+# fitted windows' centres; corner_return_2int.py interpolates across the FM band and holds the end values beyond.
+fit_freq_range = [48.0, 232.0]  # MHz
+fit_window_mhz = 2.0
+min_window_baselines = 100  # a window needs at least this many baselines with weight on all its channels
+# The window fits are smoothed jointly in LST and frequency with separable DPSS vectors (hera_filters, as smooth_cal),
+# fitted on the windows' and bins' own grid and cubic-splined to the table's.
+dpss_half_width_ns = 150.0  # delay half-width (150 ns keeps the ~10 MHz structure)
+dpss_lst_scale_hours = 1.5  # shortest LST period kept (fringe-rate half-width 1 / 1.5 h); also the longest gap of unfitted bins bridged
+dpss_eigenval_cutoff = 1.0e-9  # keep DPSS vectors with eigenvalue >= this (smooth_cal's default)
+err_floor_arcmin = 0.05  # floor on the windows' jackknife errors in the DPSS weights
+lst_edge_taper_hours = 1.5  # beyond the fitted LST bins the correction rolls off to zero as cos^2 over this (0: cut at the last bin)
+min_window_frac = 0.8  # an LST bin needs fits in at least this fraction of the windows to enter the smoothing fit
+min_lst_weight_frac = 0.3  # an LST bin with less than this fraction of the median weight (the stack's thin edges) doesn't enter the fit
+apply_tilt_correction = true  # CORNER_RETURN_2INT applies the table to the model's ee visibilities
+ee_share = 1.0  # fraction of the correction applied to ee; the rest goes to nn with the opposite sign (0.5 leaves pI in place)
+
+[WorkFlow]
+actions = [
+    "BUILD_SKY_MODEL",
+    "SKY_TILT_XSPEC",
+    "SKY_TILT_FIT",
+    "CORNER_RETURN_2INT",
+]
+
+[BUILD_SKY_MODEL]
+args = [
+    "{basename}",
+    "${NOTEBOOK_OPTS:toml_file}",
+    "${NOTEBOOK_TEMPLATE_OPTS:nb_template_dir}",
+    "${NOTEBOOK_OPTS:nb_output_repo}",
+]
+
+[SKY_TILT_XSPEC]
+prereqs = "BUILD_SKY_MODEL"
+args = [
+    "{basename}",
+    "${NOTEBOOK_OPTS:toml_file}",
+]
+
+[SKY_TILT_FIT]  # runs once, on every baseline's sums
+prereqs = "SKY_TILT_XSPEC"
+prereq_chunk_size = "all"
+chunk_size = 1
+stride_length = "all"
+time_centered = false
+mem = 32000
+ncpu = 8
+args = [
+    "{basename}",
+    "${NOTEBOOK_OPTS:toml_file}",
+    "${NOTEBOOK_TEMPLATE_OPTS:nb_template_dir}",
+    "${NOTEBOOK_OPTS:nb_output_repo}",
+]
+
+[CORNER_RETURN_2INT]
+prereqs = "SKY_TILT_FIT"
+prereq_chunk_size = "all"
+args = [
+    "{basename}",
+    "${NOTEBOOK_OPTS:toml_file}",
+]
