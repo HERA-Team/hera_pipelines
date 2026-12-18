@@ -23,6 +23,9 @@ nb_output_repo = '/lustre/aoc/projects/hera/phase-II-analysis/idr1/notebooks'
 band_split_freq = 100.0  # in MHz; divides the low and high bands (inside the a priori flagged FM gap)
 packet_nchans = 32  # channels per X-engine-to-catcher packet, the granularity of stale-packet failures
 tv_chan_edges = [174, 182, 190, 198, 206, 214, 222, 230, 238, 246, 254]  # in MHz; edges of the digital TV allocations (HERA Memo 82)
+eigenval_cutoff = 1e-12  # of the DPSS modes in every notebook's filters and smooth fits that take it as a setting
+auto_fr_spectrum_file = '/lustre/aoc/projects/hera/phase-II-analysis/idr1/beam_simulation_products/spectra_cache_hera_auto.h5'  # the autocorrelation's fringe-rate spectrum, for the sky fringe-rate buffer
+gauss_fit_buffer_cut = 1e-5  # how far down the autocorrelation's fringe-rate kernel the sky's fringe rates are buffered
 # every full-day RFI notebook flags whole channels and whole integrations (per band) by the same rules:
 max_freq_flag_frac = 0.25  # channels flagged in more than this fraction of a band's unflagged integrations are flagged throughout
 max_time_flag_frac = 0.5  # integrations flagged in more than this fraction of a band's unflagged channels are flagged across the band
@@ -42,15 +45,15 @@ sc_max_divergent_chans = 10  # channels the refinement cannot converge are flagg
 sc_max_chisq_cell_ratio = 10.0  # cells where the median antenna's chi^2 is over this many times its band's median at that integration are left out of judging antennas, and flagged if the accepted solution still has them
 sc_min_model_unflagged_frac = 0.25  # sky cal is skipped if fewer than this fraction of a polarization's modeled baselines share one model flag pattern that leaves anything unflagged
 max_band_flag_frac = 0.5
-max_block_error_inflation = 5.0  # X-engine blocks the flags cut off from their band, inflating their decoherence error more than this, are flagged
 apriori_flag_freq_ranges = [[87.5, 108.0], [222.6, 235.0]]  # in MHz; default flags FM and the top X-engine block
 sc_max_chisq_flagging_dynamic_range = 1.5
 calibrate_cross_pols = true
 auto_repair_identities = true
-skip_outriggers = true
+skip_outriggers = true  # the full_day_antenna_flagging notebook uses it too
 cross_rfi_min_samp_frac = 0.15
 packet_max_array_median = 1.5  # the packet screen ignores chunks where the typical baseline's chi^2 is up by this factor
 cross_rfi_filter_delay = 750.0  # in ns
+cross_rfi_noise_delay = 100.0  # in ns; the autocorrelations that set the weights and the predicted noise are smoothed on this scale
 cross_rfi_z_thresh = 4.0
 cross_rfi_ws_z_thresh = 2.0
 rfi_dpss_halfwidth = 300e-9  # in s
@@ -59,7 +62,7 @@ broadcast_level_cut = 5.0  # broadcast screen: allocation median z of the cross-
 broadcast_step_cut = 10.0  # ...and the step z at the edges of its run, both in theoretical noise units
 broadcast_band_ratio_cut = 1.5  # ...and the whole high band is flagged where its median coherence is this many times the prediction
 
-[ANT_CLASS_BOUNDS]  # Read directly by the file_sky_calibration and full_day_antenna_flagging notebooks (deco_max_bad also by calibration_smoothing)
+[ANT_CLASS_BOUNDS]  # Read directly by the file_sky_calibration and full_day_antenna_flagging notebooks
 am_corr_bad = 0.35
 am_corr_suspect = 0.45
 am_xpol_bad = -0.1
@@ -89,10 +92,6 @@ sc_cspa_good = 2.0
 sc_cspa_suspect = 3.0
 cal_auto_model_good = 1.5
 cal_auto_model_suspect = 2.0
-deco_max_suspect = 0.05
-deco_max_bad = 0.10
-deco_jump_suspect = 0.025
-deco_jump_bad = 0.05
 packet_chisq_ratio_suspect = 2.5
 packet_chisq_ratio_bad = 4.0
 
@@ -101,7 +100,6 @@ z_thresh = 4.0
 ws_z_thresh = 2.0
 avg_z_thresh = 1.0
 avg_spectrum_filter_delay = 250.0  # in ns
-eigenval_cutoff = 1e-12
 time_avg_delay_filt_snr_thresh = 4.0
 time_avg_delay_filt_snr_dynamic_range = 1.5
 tv_chisq_median_window = 3600.0  # in s; TV allocations' sky-calibration chi^2, relative to the whole upper band's, is compared to its running median over this long
@@ -110,7 +108,6 @@ tv_chisq_ratio_cut = 2.0  # TV allocations above this are flagged at that integr
 [CALIBRATION_SMOOTHING_OPTS]  # Read directly by the calibration_smoothing notebook
 freq_smoothing_scale = 10.0  # in MHz
 time_smoothing_scale = 3600.0  # in seconds
-eigenval_cutoff = 1e-12
 blacklist_timescale_factor = 4.0
 blacklist_relative_error_thresh = 1.0
 blacklist_relative_weight = 0.1
@@ -132,11 +129,9 @@ auto_slope_max_flag_frac = 0.25
 auto_rfi_max_flag_frac = 0.25
 chisq_max_flag_frac = 0.5
 cal_auto_max_flag_frac = 0.25
-deco_max_flag_frac = 0.5
 identity_max_flag_frac = 0.25
 xengine_max_flag_frac = 0.05
-overall_max_flag_frac = 0.5
-skip_outriggers = true
+overall_max_flag_frac = 0.5  # the calibration_smoothing notebook uses it too, counting decoherence flags
 
 [FILE_RED_AVG_OPTS]  # Read directly by the file_redundant_averaging notebook
 include_cross_pols = true  # also average en/ne cross-correlations (and cross-polarized autocorrelations)
@@ -148,9 +143,6 @@ block_size = 8  # each corner-turn job handles the antpairs of this many files, 
 filter_delay = 750.0  # in ns; delay half-width of the 2D sky-like filter
 post_filter_delay_low_band = 200.0  # in ns; half-width of the 1D delay filter then applied to the SNRs below band_split_freq...
 post_filter_delay_high_band = 50.0  # in ns; ...and above it
-auto_fr_spectrum_file = '/lustre/aoc/projects/hera/phase-II-analysis/idr1/beam_simulation_products/spectra_cache_hera_auto.h5'
-gauss_fit_buffer_cut = 1e-5  # how far down the autocorrelation's fringe-rate kernel the sky's fringe rates are buffered
-eigenval_cutoff = 1e-12
 cg_iter_lim = 500  # LSQR iterations allowed in the 2D fit (sparse_linear_fit_2D's default solver)
 tv_thresh = 1.0  # TV allocations averaging above this z-score in an integration get ~0 weight in the 1D post-filter
 min_samp_frac = 0.15  # baselines with fewer median nsamples (over unflagged cells) than this fraction of the autocorrelations' are skipped
@@ -164,9 +156,7 @@ freq_conv_size = 8.0  # in MHz; the widest stretch of frequency tested for a low
 
 [SINGLE_BASELINE_PI_SNR_OPTS]  # Read directly by the single_baseline_pI_SNR notebook (both the delay-filtered and the FRF pass)
 filter_delay = 750.0  # in ns
-eigenval_cutoff = 1e-12
 fr_spectra_file = '/lustre/aoc/projects/hera/phase-II-analysis/idr1/beam_simulation_products/spectra_cache_hera_core.h5'  # main-beam fringe-rate spectra per baseline
-auto_fr_spectrum_file = '/lustre/aoc/projects/hera/phase-II-analysis/idr1/beam_simulation_products/spectra_cache_hera_auto.h5'  # for the sky fringe-rate buffer
 xtalk_frate = 0.01  # in mHz; half-width of the FR = 0 notch (crosstalk); the full_day_systematics_inspect notebook's cross-talk filter uses it too
 skip_fr0_overlap_baselines = false  # skip baselines whose main-beam fringe rates overlap the notch, rather than notching them
 fr_quantile_low = 0.05  # the main-beam fringe-rate range is between these quantiles of the beam's fringe-rate spectrum
@@ -175,7 +165,7 @@ min_samp_frac = 0.1  # baselines with fewer median nsamples (over unflagged cell
 ridge_alpha = 1e-12  # scales the filters' normal-matrix diagonals by 1 + this: guards against singular matrices, not wide flag gaps
 leverage_cap = 0.999  # leverage is clipped to at most this, so the 1 / sqrt(1 - leverage) correction never exceeds ~32
 subtract_polarized_source = true  # subtract per_night_source_filtering's Faraday-rotating (and scintillation) models before filtering...
-subtract_fg_model = false  # ...and their smooth foreground models too
+subtract_fg_model = false  # ...and their smooth foreground models too. The single_baseline_wiener_inpaint notebook uses both too.
 
 [FULL_DAY_RFI_PI_DLYFILT_OPTS]  # Read directly by the full_day_rfi_pI_dlyfilt notebook (was H6C round 4)
 min_samp_frac = 0.1  # baselines with fewer median nsamples (over unflagged cells) than this fraction of the autocorrelations' are left out
@@ -194,11 +184,8 @@ time_conv_size = 3600.0  # in seconds
 [SINGLE_BASELINE_WIENER_INPAINT_OPTS]  # Read directly by the single_baseline_wiener_inpaint notebook (the 2D Wiener fill; replaces H6C's scaffolded_and_feathered + 2D_informed inpainters)
 auto_inpaint_delay = 100.0  # in ns; the smooth 2D model of the autocorrelations that sets the noise weights
 nsamples_fill_delay = 100.0  # in ns; the fill of effective nsamples across inpainted gaps (nsamples structure is Tsys-shaped)
-eigenval_cutoff = 1e-12
 cg_tol = 1e-6  # tolerance of every iterative solve: the 2D DPSS fits (LSQR) and the 2D fill (conjugate gradients)...
 cg_iter_lim = 3000  # ...and their iteration cap, only a safety net: the 2D fill takes a few hundred iterations (autocorrelations up to ~1700), a cross-correlation's data-only prior up to ~1100
-auto_fr_spectrum_file = '/lustre/aoc/projects/hera/phase-II-analysis/idr1/beam_simulation_products/spectra_cache_hera_auto.h5'
-gauss_fit_buffer_cut = 1e-5
 sky_model_extrap_limit = 0.5  # in units of the sky model's LST spacing; a data time farther than this from any model LST has no sky model
 sky_model_adjust_delay = 100.0  # in ns; the sky model is fit to the night by a smooth gain correction out to this delay...
 sky_model_adjust_ridge = 1.0  # ...and an additive correction out to the horizon, together, with this ridge pulling poorly constrained modes back to no adjustment
@@ -209,9 +196,7 @@ data_prior_extension_ridge = 0.1  # ...and this one on the modes past the horizo
 wiener_taper_hours = 1.0  # equivalent width of the 2D fill's lag taper in time: its covariance is resolved to about 1 / (this) in fringe rate...
 wiener_taper_mhz = 10.0  # ...and in frequency, i.e. about 1 / (this) in delay
 wiener_threshold_sigma = 3.0  # the covariance keeps modes above this many times its estimate's scatter
-subtract_polarized_source = true  # subtract per_night_source_filtering's models before inpainting (the output stays source-subtracted)
-subtract_fg_model = false  # ...their smooth foreground components too
-subtract_polarized_source_from_sky_model = false  # also subtract them from the sky model (only right for a sky model made from this night's data)
+subtract_polarized_source_from_sky_model = false  # subtract the source models from the sky model too (only right for a sky model made from this night's data)
 fr0_filter = false  # also write a copy of the inpainted cross-correlations with a fringe-rate-zero notch applied
 fr0_halfwidth = 0.01  # in mHz
 
@@ -227,7 +212,6 @@ fg_delay_half_width = 750.0  # in ns; the foreground DPSS filter applied before 
 sidelobe_delay_half_width = 100.0  # in ns; the low-pass filter that turns a phased average into a prior source's model
 model_delay_half_width = 150.0  # in ns; the source model's spectral DPSS half-width
 model_frate_half_width = 0.5  # in mHz; the source model's temporal DPSS half-width
-eigenval_cutoff = 1e-12
 residualized_source_basis = true  # fit physical RM modes residualized by each integration's foreground filter (else a two-branch fit)
 physical_source_model = true  # subtract the fit evaluated on the physical RM modes, not on their foreground-filtered response
 source_max_foreground_fraction = 0.1  # keep only RM modes with at most this fraction of their power in the foreground subspace
@@ -241,7 +225,6 @@ standoff = 50.0  # in ns
 inpaint_fr = 2.5  # in mHz; what the inpainting left flagged (whole integrations) is filled by a DPSS fit in time out to this fringe rate...
 inpaint_regularization = 1e-5  # ...with this ridge
 spectrum_freq_buffer = 3.0  # in MHz; left out of the delay spectra at both ends of each band
-eigenval_cutoff = 1e-12
 uvbeam_file = '/lustre/aoc/projects/hera/phase-II-analysis/idr1/beam_simulation_products/NF_HERA_Vivaldi_efield_beam_healpix.fits'  # the beam model that sets the main beam's fringe rates
 
 ############################################################################################################
@@ -344,6 +327,7 @@ retention = "archive"
 [DATA_PRODUCTS.DECOHERENCE]
 suffix = "sum.snap_decoherence.h5"
 label = "SNAP Decoherence"
+note = "Each SNAP's signal loss per X-engine block, estimated from the whole night's gains and written for each file, with the night's antenna to SNAP mapping."
 kind = "metrics"
 produced_by = "CALIBRATION_SMOOTHING_NOTEBOOK"
 consumed_by = ["FILE_RED_AVG_NOTEBOOK"]  # exact inter-SNAP correction in the redundant average
