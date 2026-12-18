@@ -117,6 +117,10 @@ blacklist_relative_weight = 0.1
 sc_relative_diff_cutoff = 0.2
 per_pol_refant = false
 banned_refants = [["144", "Jnn"], ["121", "Jee"], ["71", "Jnn"]]  # never used as reference antennas, antenna numbers are strings b/c TOML arrays must be homogeneous
+deco_smoothing_delay = 500.0  # in ns; largest delay of the smooth gains fit along with steps at the boundaries between X-engine blocks
+deco_new_pattern_significance = 5.0  # in sigma; how significant patterns of decoherence, and differences between them, must be
+deco_snap_significance = 3.0  # in sigma; how significant a SNAP's decoherence must be once a pattern is established
+deco_max_loss = 0.1  # SNAPs are flagged when they lose more than this fraction of the signal in any X-engine block, and corrected otherwise
 n_io_workers = 8  # threads reading and writing the night's calibration files (match ncpu below)
 
 [FULL_DAY_ANT_FLAG_OPTS]  # Read directly by the full_day_antenna_flagging notebook
