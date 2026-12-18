@@ -29,9 +29,9 @@ nb_template_dir = '/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/src/hera_notebo
 # over nights, which leaks pI into pQ. TILT_XSPEC sums V_ee V_nn^* per baseline and LST bin of the stack; TILT_FIT
 # fits the phase ramp across baselines that the shift gives, in narrow frequency windows, smooths it in LST and
 # frequency, and writes the table; APPLY_TILT_CORRECTION removes it from each stacked file.
-outdir = "/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/lststack-outputs-131-nights/tilt_correction" # xspec/, the table and the notebook
+outdir = "/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/makeflow-lststack-tilt/run/fit" # xspec/, the table and the notebook
 table_name = "lststack_ee_nn_tilt.npz"
-corrected_dir = "/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/lststack-outputs-131-nights/single_bl_reinpaint_1000ns_tilt_corrected" # the corrected stack, with the input file names
+corrected_dir = "/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/tilt-corrected-131-nights/single_bl_reinpaint_1000ns" # the corrected stack, with the input file names
 ee_share = 1.0 # fraction of the correction applied to ee; nn gets the rest with the opposite sign
 min_bl_length = 30.0 # m; shorter baselines are not used to measure d (all baselines are corrected)
 lst_bin_hours = 0.25 # LST bin of the cross-spectrum sums and of the fits (the table is on a grid 6x finer)

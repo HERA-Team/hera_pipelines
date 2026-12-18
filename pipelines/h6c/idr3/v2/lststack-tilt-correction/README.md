@@ -19,7 +19,40 @@ can bias the estimate. The fit constrains relative alignment only. Applying it a
 A common rotation at fixed frequency and LST commutes with averaging. A correction on a stack cannot
 recover decoherence from night-dependent gradients or undo a prior filter or source subtraction.
 
-## Running
+## Running in IDR3_2 on herapost-master
+
+Use the shared analysis account with the HERA environment and Makeflow available. The following
+examples assume that both source checkouts have the tilt files. A staged snapshot with the same
+`src` layout also works. In that case use the snapshot's preparation script from the same working directory.
+The setup copies the scripts and notebook into the run directory and uses the project's hera_opm tools.
+It only builds the workflow. Run the last command in a persistent terminal.
+
+```bash
+cd /lustre/aoc/projects/hera/h6c-analysis/IDR3_2
+conda activate h6c_idr3_2
+bash src/hera_pipelines/pipelines/h6c/idr3/v2/lststack-tilt-correction/prepare_idr3_2.sh
+cd makeflow-lststack-tilt/run
+./makeflow_nrao.sh lststack_tilt_correction.mf 12
+```
+
+Run `../status.sh` from the Makeflow directory to check progress. Corrected copies go to
+`tilt-corrected-131-nights/single_bl_reinpaint_1000ns` under IDR3_2.
+This is a separate tree from the original `lststack-outputs-131-nights/`. Preparation rejects
+an existing output tree, including a symlink. The two stacks retain identical filenames.
+The notebook and fit table are in `makeflow-lststack-tilt/run/fit`. To resume, repeat the
+Makeflow command in the same directory. Preparation requires new directories.
+
+After the correction finishes, optionally measure the residual directly on the corrected data.
+The verification setup checks for a complete run before it builds the second Makeflow.
+
+```bash
+cd /lustre/aoc/projects/hera/h6c-analysis/IDR3_2
+bash makeflow-lststack-tilt/prepare_idr3_2.sh verify
+cd makeflow-lststack-tilt/residual
+./makeflow_nrao.sh lststack_tilt_correction.mf 12 && ../report.sh
+```
+
+## Running on other input paths
 
 From this directory with hera_opm and the HERA analysis environment available, select a single stack.
 Use the directory containing the notebook from hera_notebook_templates. Supply one or more directories
