@@ -74,7 +74,7 @@ def main():
     w = np.where(flags[antpair + ('ee',)][:, c0:c1] | flags[antpair + ('nn',)][:, c0:c1], 0.0,
                  np.minimum(nsamples[antpair + ('ee',)][:, c0:c1], nsamples[antpair + ('nn',)][:, c0:c1])).astype(float)
     ok = np.isfinite(ee) & np.isfinite(nn)
-    w[~ok] = 0
+    w[~ok | ~np.isfinite(w) | (w <= 0)] = 0
     xp = w * np.where(ok, ee, 0) * np.where(ok, nn, 0).conj()
 
     n_bins = int(round(24 / lst_bin_hours))

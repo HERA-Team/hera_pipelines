@@ -83,12 +83,23 @@ def main():
     table_file = os.path.join(opts['outdir'], opts['table_name'])
     corrected_dir = opts['corrected_dir']
     ee_share = float(opts.get('ee_share', 1.0))
+    if not 0 <= ee_share <= 1:
+        sys.exit('ee_share must be between zero and one.')
     if os.path.realpath(corrected_dir) == os.path.realpath(os.path.dirname(infile)):
         sys.exit(f'[TILT_OPTS] corrected_dir is the directory of {infile}: the corrected files would replace it.')
 
     with open(table_file, 'rb') as f:
         table_sha256 = hashlib.sha256(f.read()).hexdigest()
-    table = dict(np.load(table_file))
+        f.seek(0)
+        with np.load(f) as arrays:
+            table = dict(arrays)
+    for key in ('freqs', 'lst_h'):
+        axis = table[key]
+        if axis.ndim != 1 or not len(axis) or not np.isfinite(axis).all() or np.any(np.diff(axis) <= 0):
+            sys.exit(f'Invalid {key} grid in {table_file}.')
+    if (table['d'].shape != (len(table['lst_h']), len(table['freqs']), 2)
+            or not np.isfinite(table['d']).all()):
+        sys.exit(f'Invalid tilt array in {table_file}.')
     if table.get('measured_on_corrected_stack', False):
         sys.exit(f'{table_file} was measured on an already-corrected stack, so it holds only the residual shift.')
     history_line = (f'{TILT_CORRECTION_MARKER} by apply_tilt_correction.py: ee x exp(-i {ee_share:g} kappa b.d), '
@@ -99,6 +110,8 @@ def main():
     fr0_file = infile.replace('.sum.uvh5', '.sum.FR0filt.uvh5')
     for f in [infile] + ([fr0_file] if os.path.exists(fr0_file) else []):
         outfile = os.path.join(corrected_dir, os.path.basename(f))
+        if os.path.exists(outfile) and os.path.samefile(f, outfile):
+            sys.exit(f'Output would overwrite input {f}.')
         max_d, max_phase = correct_file(f, outfile, table, ee_share, history_line)
         print(f'{os.path.basename(f)}: |d| up to {max_d:.2f} arcmin, |ee phase change| up to {max_phase:.3f} rad; '
               f'wrote {outfile}')

@@ -29,6 +29,9 @@ mkdir -p "${tilt_outdir}"
 export TOML_FILE=${toml_file}
 echo "Fitting the ee - nn tip-tilt of the stack containing ${fn} with settings specified in ${TOML_FILE}"
 
+# The notebook parallelizes over windows. Limit BLAS to one thread per worker.
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+
 # Execute jupyter notebook
 nb_outfile="${tilt_outdir}/lststack_tilt_correction.html"
 jupyter nbconvert --output=${nb_outfile} \

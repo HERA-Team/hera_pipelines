@@ -14,7 +14,7 @@ base_mem = 16000
 base_cpu = 1
 timeout = "24h"
 path_to_do_scripts = "/lustre/aoc/projects/hera/h6c-analysis/IDR3_2/src/hera_pipelines/pipelines/h6c/idr3/v2/lststack-tilt-correction/task_scripts"
-conda_env = "h6c_idr3"
+conda_env = "h6c_idr3_2"
 batch_system = "slurm"
 
 [NOTEBOOK_OPTS]
@@ -60,6 +60,8 @@ min_lst_weight_frac = 0.3 # an LST bin with less than this fraction of the media
 actions = ["TILT_XSPEC", "TILT_FIT", "APPLY_TILT_CORRECTION"]
 
 [TILT_XSPEC]
+mem = 8000
+extra_batch_options = "--time=01:00:00"
 args = ["{basename}", "${NOTEBOOK_OPTS:toml_file}"]
 
 [TILT_FIT] # runs once, on every baseline's sums
@@ -70,6 +72,7 @@ stride_length = "all"
 time_centered = false
 mem = 32000
 ncpu = 8
+extra_batch_options = "--time=04:00:00"
 args = [
     "{basename}",
     "${NOTEBOOK_OPTS:toml_file}",
@@ -78,6 +81,7 @@ args = [
 ]
 
 [APPLY_TILT_CORRECTION]
+extra_batch_options = "--time=02:00:00"
 prereqs = "TILT_FIT"
 prereq_chunk_size = "all"
 args = ["{basename}", "${NOTEBOOK_OPTS:toml_file}"]

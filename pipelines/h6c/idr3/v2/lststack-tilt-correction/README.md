@@ -6,25 +6,38 @@ generation can use in place of the original.
 
 **Why.** Absolute calibration (`complex_phase_abscal`) fits the ee and nn phase gradients separately at every time and
 channel. LST-cal aligns each night to the cross-night mean without moving that mean, so the stack's ee sky sits at an
-angle d(ν, LST) from its nn sky. In the H6C stack d reaches ~12′ at 108–166 MHz and ~25′ below the FM band; it is
-≲ 1.5′ above 166 MHz. The shift leaks pI into pQ. It is measured from the stack's own visibilities, so it needs no
-gains, sky model or choice of nights.
+angle d(ν, LST) from its nn sky. The shift mixes pseudo-Stokes I and Q. We measure the gradient
+directly from the stack, without a source catalog, gain files or beam model.
 
-**Why on the stack.** The stack's nights were rephased to each LST bin's centre before averaging, and d depends only
-on (ν, LST). Correcting the average is therefore the same as averaging corrected nights, for everything but the FR=0
-filter (below). The stack does not have to be rerun.
+**What this measures.** In each 2 MHz window we normalize each baseline's cross-spectrum to unit amplitude,
+undo a trial linear phase ramp, then maximize the sum over channels of the coherent amplitudes. A common
+phase per channel drops out. Unit weights limit the influence of very bright baselines but give weak and
+strong phase measurements equal leverage. A two-component gradient is appropriate when the same sky
+dominates both parallel hands. Direction-dependent beam differences and real Q
+can bias the estimate. The fit constrains relative alignment only. Applying it all to ee uses nn as the reference.
+
+A common rotation at fixed frequency and LST commutes with averaging. A correction on a stack cannot
+recover decoherence from night-dependent gradients or undo a prior filter or source subtraction.
 
 ## Running
 
-From a working directory for the makeflow, on the final stacked files, one per baseline:
+From this directory with hera_opm and the HERA analysis environment available, select a single stack.
+Use the directory containing the notebook from hera_notebook_templates. Supply one or more directories
+or explicit final sum paths. All paths must be accessible on workers.
 
 ```bash
-build_makeflow_from_config.py -c lststack_tilt_correction.toml \
-    /lustre/aoc/projects/hera/h6c-analysis/IDR3_2/lststack-outputs-131-nights/single_bl_reinpaint_1000ns/zen.LST.baseline.[0-9]*_*[0-9].sum.uvh5
+python prepare.py --work-dir "$PWD/tilt_run" --output-dir "$PWD/tilt_corrected" \
+    --notebook-dir /path/to/hera_notebook_templates/notebooks /path/to/single_bl_reinpaint_1000ns
+cd tilt_run
+makeflow_nrao.sh lststack_tilt_correction.mf 12
 ```
 
-The pattern leaves out the `.preliminary.sum.uvh5` files in the same directory; both scripts stop on any other name.
-The `.FR0filt` files are corrected along with their `.sum.uvh5` files.
+The launcher creates two new directories and writes a run-specific TOML and input manifest. It rejects
+duplicate pairs. Directory discovery excludes preliminary and filtered files. Matching FR0filt siblings
+are copied with the correction. Allow room for a second copy of the stack. Use `--conda-env` to override
+the worker environment. Rerun Makeflow in the same directory to resume an interrupted run with unchanged
+inputs and settings. Use fresh directories for a new selection or fit. OPM can warn about missing JDs
+because the inputs have baseline names. This workflow does not group tasks by JD.
 
 | Action | Runs | Does |
 |---|---|---|
@@ -32,11 +45,9 @@ The `.FR0filt` files are corrected along with their `.sum.uvh5` files.
 | `TILT_FIT` | once | `lststack_tilt_correction.ipynb`: fits d from the phase ramp that X carries across baselines, in 2 MHz windows per LST bin; smooths it in LST and frequency (DPSS: 1.5 h, 150 ns); writes the table `[TILT_OPTS] outdir/table_name` and the notebook beside it |
 | `APPLY_TILT_CORRECTION` | per file | `apply_tilt_correction.py`: multiplies ee by exp(−iκ b·d), κ = 2πν/c, b = the file's uvw (east, north), with d interpolated to the file's LSTs and frequencies; writes the file, and its `.FR0filt` file, to `[TILT_OPTS] corrected_dir` |
 
-Outputs, under `IDR3_2/lststack-outputs-131-nights/`:
-- `tilt_correction/`: `xspec/`, the table `lststack_ee_nn_tilt.npz` and `lststack_tilt_correction.html`. The notebook
-  is also linked from `IDR3_2/notebooks/lststack_tilt_correction/`.
-- `single_bl_reinpaint_1000ns_tilt_corrected/`: the corrected stack. Every file's history starts with a line naming
-  the table and its sha256.
+The fit products are in `tilt_run/fit/`, including cross-spectrum sums in `xspec/`,
+`lststack_ee_nn_tilt.npz` and `lststack_tilt_correction.html`. Every corrected file's history names
+the table and its SHA256. Only the UVH5 files go in `tilt_corrected/`.
 
 The corrected directory holds only the stacked files. Post-LST-binning products (flag waterfalls, re-inpainted files,
 `lst_stacked_pulsar_model/`) are made again by running that pipeline with these files as its inputs.
@@ -51,27 +62,21 @@ The corrected directory holds only the stacked files. Post-LST-binning products 
   through each night. Whatever the filter removed or left within that fringe-rate range is as it was in the
   uncorrected FR0filt stack, rotated by the ramp. Correcting each night before the filter would change that;
   correcting the stack cannot. This follows from the algebra and has not been measured.
-- **Pulsars.** This stack was made after the per-night models of PSR J0630−2834 and J0742−2822 were subtracted from
-  each night's ee and nn at one position. In the uncorrected stack, the pulsar's ee sits at the shifted position and
-  the subtracted model's at the unshifted one. The correction moves both by d, so near each transit the ee residual
-  keeps about the same size with the opposite sign. The LST-stacked pulsar model (post-LST binning) fits what
-  remains in the corrected stack. This follows from the algebra and has not been measured.
+- **Pulsars.** The rotation acts on the already-subtracted visibility, including the subtracted model.
+  It preserves the magnitude of an ee residual. Refit any stacked pulsar model on the new files.
 
 ## Checks
 
-- The fit notebook refits the cross-spectrum sums after applying the table, and fails if the shift doesn't fall by
-  half where it exceeds 0.5′.
-- To measure what is left: copy the TOML, set `[TILT_OPTS] outdir` to a new directory, keep only `TILT_XSPEC` and
-  `TILT_FIT` in `[WorkFlow] actions`, and run it on the corrected files. That table is marked
-  `measured_on_corrected_stack`, and `apply_tilt_correction.py` refuses it.
-- `apply_tilt_correction.py` also refuses a file whose history shows the correction, and a `corrected_dir` that is the
-  input directory.
-- **Mock test.** The run used 276 non-redundant baselines at 120–180 MHz and LST 4–8 h, with an injected d of 7.1′ rms
-  (up to 11.1′ in the fitted region), run as the makeflow runs the scripts:
-  - The table recovers d to 0.08′ E and 0.10′ N rms (at most 0.36′).
-  - The corrected files equal the input ee times the correction to a relative 1.3e-7.
-  - Refitting the corrected mock leaves 0.05′ rms.
-
-  Not yet run on H6C data.
-
-A sky model built from the corrected stack needs no tip-tilt correction of its own.
+- Figure 5 tests the sign and scale on a sample of fitted bins. The notebook requires the RMS in each
+  component to fall by half when its original RMS is at least 0.5 arcmin. This uses the same sums as the fit.
+- To measure the residual on the actual output files, return to the pipeline directory and run
+  `python prepare.py --measure-only --work-dir tilt_check --notebook-dir /path/to/hera_notebook_templates/notebooks tilt_corrected`.
+  Run Makeflow in `tilt_check` as above. Compare the **before** points in its Figure 5 to those in the first run,
+  or compare the unsmoothed `d_win` values (arcmin) on matching LST and frequency bins.
+  This rereads the unfiltered files and does not apply a second correction.
+- The writer rejects a table measured on corrected inputs, a previously corrected file, and in-place writes.
+- In a split of IDR3.2 baselines at LST 7.50–7.75 h, fitting each half and removing its ramp on the other
+  reduced the mean fitted magnitude from 5.77 to 0.05 arcmin near 157 MHz and from 1.53 to 0.31 arcmin
+  near 173 MHz. Reversing the sign increased both. These are single-bin, unsmoothed checks.
+  A separate test with a known (+6, −4) arcmin injection on 144 simulated cross-spectra recovered both
+  components to within 0.022 arcmin across LST 6–8 h on the smoothed table.
