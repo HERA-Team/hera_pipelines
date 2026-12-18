@@ -2,10 +2,10 @@
 set -e
 
 # Runs calibration_smoothing.ipynb once per day (on the day's first file, after full-day RFI
-# and antenna flagging), smoothing the night's sky-cal gains with day-harmonized flags and
-# writing the day's complete a posteriori flag yaml. The notebook reads its configuration
-# from the [GLOBAL_OPTS], [CALIBRATION_SMOOTHING_OPTS], and [DATA_PRODUCTS] sections of the
-# toml directly via toml.load(TOML_FILE), so this script passes only paths.
+# and antenna flagging), estimating the night's per-SNAP decoherence, smoothing its sky-cal gains with
+# day-harmonized flags, and writing the day's complete a posteriori flag yaml. The notebook reads its configuration
+# from the [GLOBAL_OPTS], [CALIBRATION_SMOOTHING_OPTS], and [DATA_PRODUCTS] sections of the toml (and overall_max_flag_frac
+# from [FULL_DAY_ANT_FLAG_OPTS]) directly via toml.load(TOML_FILE), so this script passes only paths.
 
 src_dir="$(dirname "$0")"
 source ${src_dir}/_common.sh
@@ -32,15 +32,16 @@ jupyter nbconvert --output=${nb_outfile} \
 echo Finished running calibration smoothing notebook at $(date)
 python ${src_dir}/build_notebook_index.py ${nb_dest_dir}
 
-# every sky.calfits must now have a matching smooth.calfits, and the yaml must exist
+# every sky.calfits must now have a matching smooth.calfits and snap_decoherence.h5, and the yaml must exist
 n_cal=$(ls zen.*.sum.sky.calfits 2>/dev/null | wc -l)
 n_smooth=$(ls zen.*.sum.smooth.calfits 2>/dev/null | wc -l)
-if [ "${n_smooth}" -ne "${n_cal}" ] || [ "${n_cal}" -eq 0 ]; then
-    echo Found ${n_smooth} smooth.calfits files for ${n_cal} sky.calfits files.
+n_deco=$(ls zen.*.sum.snap_decoherence.h5 2>/dev/null | wc -l)
+if [ "${n_smooth}" -ne "${n_cal}" ] || [ "${n_deco}" -ne "${n_cal}" ] || [ "${n_cal}" -eq 0 ]; then
+    echo Found ${n_smooth} smooth.calfits files and ${n_deco} snap_decoherence.h5 files for ${n_cal} sky.calfits files.
     exit 1
 fi
 if [ ! -f "${jd}_aposteriori_flags.yaml" ]; then
     echo ${jd}_aposteriori_flags.yaml not produced.
     exit 1
 fi
-echo Found matching smooth.calfits files for all ${n_cal} sky.calfits files and the a posteriori yaml.
+echo Found matching smooth.calfits and snap_decoherence.h5 files for all ${n_cal} sky.calfits files and the a posteriori yaml.
