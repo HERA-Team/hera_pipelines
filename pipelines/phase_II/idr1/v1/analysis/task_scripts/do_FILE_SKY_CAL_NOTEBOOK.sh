@@ -26,13 +26,12 @@ jupyter nbconvert --output=${nb_outfile} \
     --execute ${nb_template_dir}/file_sky_calibration.ipynb
 echo Finished running file sky calibration notebook at $(date)
 
-# All four outputs are always produced (as fully-flagged placeholders if necessary),
+# All three outputs are always produced (as fully-flagged placeholders if necessary),
 # so any absence is an error.
 antclass_file=$(swap_suffix ${SUM_FILE} ${toml_file} ANT_CLASS)
 sky_cal_file=$(swap_suffix ${SUM_FILE} ${toml_file} SKY_CAL)
-decoherence_file=$(swap_suffix ${SUM_FILE} ${toml_file} DECOHERENCE)
 red_avg_zscore_file=$(swap_suffix ${SUM_FILE} ${toml_file} RED_AVG_ZSCORE)
-for f in ${antclass_file} ${sky_cal_file} ${decoherence_file} ${red_avg_zscore_file}; do
+for f in ${antclass_file} ${sky_cal_file} ${red_avg_zscore_file}; do
     if [ -f "$f" ]; then
         echo Resulting $f found.
     else
