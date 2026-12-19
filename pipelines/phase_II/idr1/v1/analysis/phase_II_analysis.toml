@@ -229,6 +229,9 @@ residualized_source_basis = true  # fit physical RM modes residualized by each i
 physical_source_model = true  # subtract the fit evaluated on the physical RM modes, not on their foreground-filtered response
 source_max_foreground_fraction = 0.1  # keep only RM modes with at most this fraction of their power in the foreground subspace
 source_basis_rcond = 1e-12
+# Phase II source fitting. Keep these independent of the DPSS and source basis tolerances above.
+rm_normal_rcond = 1e-3  # relative eigenvalue cutoff on the masked time-frequency RM normal matrix
+scint_ridge_alpha = 1e-3  # diagonal ridge for the scintillation time filter only
 fit_maxiter = 30
 max_workers = 8
 
