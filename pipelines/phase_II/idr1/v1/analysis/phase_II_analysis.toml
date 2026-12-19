@@ -204,6 +204,7 @@ fr0_halfwidth = 0.01  # in mHz
 min_times = 20  # minimum usable integrations (any channel in fit_freq_range unflagged) in a prior source's own LST window to fit its position; with fewer, it keeps its catalog position
 fit_window_times = 50  # integrations in each source's position and rotation-measure fit window
 fit_freq_range = [107.0, 230.0]  # in MHz; used to fit source positions and rotation measures
+planar_baselines = true  # phase every baseline with its vertical component on the array's best-fit plane over the night's baselines, as calibrated data behave; the model files record the plane, which hera_cal.polfilt.subtract_polarized_source_model phases on too (needs hera_cal with polfilt.fit_array_plane)
 max_position_offset = 1.0  # in degrees on the sky, from the catalog position; a polarized source whose fit fails this or any check below is not subtracted that night, nor flagged (a prior source keeps its catalog position)
 max_rm_diff = 5.0  # in rad / m^2, from the catalog RM
 min_snr = 10.0  # the peak of the fit's Faraday depth spectrum over its predicted thermal noise
@@ -216,6 +217,9 @@ residualized_source_basis = true  # fit physical RM modes residualized by each i
 physical_source_model = true  # subtract the fit evaluated on the physical RM modes, not on their foreground-filtered response
 source_max_foreground_fraction = 0.1  # keep only RM modes with at most this fraction of their power in the foreground subspace
 source_basis_rcond = 1e-12
+# Phase II source fitting. Keep these independent of the DPSS and source basis tolerances above.
+rm_normal_rcond = 1e-3  # relative eigenvalue cutoff on the masked time-frequency RM normal matrix
+scint_ridge_alpha = 1e-3  # diagonal ridge for the scintillation time filter only
 fit_maxiter = 30
 max_workers = 8
 
