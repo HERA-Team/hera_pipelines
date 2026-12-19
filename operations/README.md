@@ -85,6 +85,7 @@ step's limit, in flight, or on disk, also says so, and why, in its details.
 | `y` / `h` | approve the night (its steps after review then run) / hold it, so nothing starts for it unless you start it (again to release) |
 | `c` | add a note to the night, at any time. The NOTE column shows each night's newest note, whether added this way or given when it was approved or held, and the selected night's details list every note added with `c` |
 | `n` | add nights to the queue |
+| `o` | sort the nights by state (`state ▼`), or back to the queue's order. By state, they go through the steps in order (staging, staged, building, ..., review, approved, ..., done), with nights not yet started last, those queued to stage by hand first. In each state, held nights come after the rest, and the nights are in order of JD |
 | `x` | Ctrl-C the running step. For a makeflow, that aborts its jobs |
 | `R` | reset: forget a step and the ones after it, so they run again (by themselves, unless it's the first step or the night is held). Only markers are removed, never data |
 | `q` | quit (everything running keeps running) |

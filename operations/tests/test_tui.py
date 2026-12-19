@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip('textual')
 
 import manager as m  # noqa: E402
-from tui import ManagerApp  # noqa: E402
+from tui import ManagerApp, state_order  # noqa: E402
 
 JD = '2459861'
 
@@ -249,3 +249,46 @@ def test_what_holds_new_nights_back(manager):
     status, detail = asyncio.run(go())
     assert 'NEW NIGHTS WAIT: ' in status and 'min_free_tb = 1e+09' in status
     assert 'waiting for room to stage: ' in detail and 'min_free_tb = 1e+09' in detail
+
+
+def test_the_order_of_states(manager):
+    S = m.NightState
+    states = [S('2459870', 'stage', 'waiting', label='queued'),
+              S('2459861', 'stage', 'waiting', label='queued to stage', requested=True),
+              S('2459869', 'archive', 'done', label='done'),
+              S('2459864', 'run', 'active', label='running'),
+              S('2459868', 'run', 'review', label='review'),
+              S('2459863', 'run', 'failed', label='run failed'),
+              S('2459860', 'stage', 'waiting', label='queued'),
+              S('2459862', 'run', 'active', label='running'),
+              S('2459866', 'prune', 'waiting', label='approved'),
+              S('2459865', 'build', 'waiting', True, label='staged (held)'),
+              S('2459872', 'build', 'waiting', label='staged'),
+              S('2459858', 'stage', 'waiting', True, label='queued (held)'),
+              S('2459871', 'stage', 'active', label='staging'),
+              S('2459859', 'run', 'failed', label='queued to run again', requested=True)]
+    assert [f'{s.label} {s.jd}' for s in sorted(states, key=lambda s: state_order(s, manager.config))] == [
+        'staging 2459871', 'staged 2459872', 'staged (held) 2459865', 'running 2459862', 'running 2459864',
+        'run failed 2459863', 'queued to run again 2459859', 'review 2459868', 'approved 2459866', 'done 2459869',
+        'queued to stage 2459861', 'queued 2459860', 'queued 2459870', 'queued (held) 2459858']
+
+
+def test_sorting_by_state(manager):
+    m.add_to_queue(manager.config.nights_file, ['2459862'])
+    finish(manager.config.state_dir('2459862'), 'stage')
+    manager.hold('2459862')  # staged (held), so it stays where it is
+
+    async def go():
+        app = ManagerApp(manager)
+        async with app.run_test(size=(160, 40)) as pilot:
+            await settle(app, pilot)
+            shown = []
+            for _ in range(3):  # the queue's order, then by state, then back
+                header = str(app.query_one('#nights').columns[app.state_column].label)
+                shown.append(([night.jd for night in app.nights], app.selected_jd(), header))
+                await pilot.press('o')
+                await settle(app, pilot)
+            return shown
+
+    assert asyncio.run(go()) == [([JD, '2459862'], JD, 'state'), (['2459862', JD], JD, 'state ▼'),
+                                 ([JD, '2459862'], JD, 'state')]  # the cursor stays on the same night

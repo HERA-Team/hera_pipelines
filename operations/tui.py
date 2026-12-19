@@ -35,6 +35,21 @@ def status_style(state):
     return 'blue' if state.requested else STATUS_STYLES[state.status]  # queued by hand: starts once there's room
 
 
+# where a night is within its step, in the order nights get there ("again": queued by hand after it failed)
+STATUS_ORDER = ['waiting', 'requested', 'active', 'elsewhere', 'failed', 'lost', 'requested again', 'review', 'done']
+
+
+def state_order(state, config):
+    """The key that sorts nights by state: through the steps in order (e.g. staging, staged, building, ..., review,
+    approved, pruning, ..., done), and within each step as in STATUS_ORDER, then those that haven't started, last
+    (those queued to start by hand first, as they start first). Held nights come after the others in each state,
+    and the nights in each state are in order of JD."""
+    if state.step == config.steps[0].name and state.status == 'waiting':  # not started yet
+        return 1, not state.requested, state.held, state.jd
+    status = state.status if not state.requested else 'requested' if state.status == 'waiting' else 'requested again'
+    return 0, config.step_names.index(state.step), STATUS_ORDER.index(status), state.held, state.jd
+
+
 class Prompt(ModalScreen):
     """Ask for a line of text (dismisses with it, or None if cancelled)."""
     AUTO_FOCUS = 'Input'
@@ -117,6 +132,7 @@ class ManagerApp(App):
         Binding('h', 'hold', 'hold'),
         Binding('c', 'note', 'note'),
         Binding('n', 'add', 'add'),
+        Binding('o', 'sort', 'sort'),
         Binding('p', 'pipeline_status', 'status'),
         Binding('x', 'abort', 'abort'),
         Binding('R', 'reset', 'reset'),
@@ -128,7 +144,9 @@ class ManagerApp(App):
         super().__init__()
         self.manager = manager
         self.title = f'{manager.config.name} nights'
-        self.nights = []
+        self.nights = []  # as shown
+        self.polled = []  # as read, in the queue's order
+        self.by_state = False  # whether the nights are shown sorted by state (o), or in the queue's order
         self.free_tb = None, None  # the free space where the nights are, and in cold storage (None if unknown)
         self.shown = 0  # how many of the manager's messages are already in the events log
         self.busy = threading.Lock()  # so that the scheduler (in its thread) and a keypress never launch at once
@@ -146,7 +164,7 @@ class ManagerApp(App):
 
     def on_mount(self):
         table = self.query_one('#nights', DataTable)
-        table.add_columns('JD', 'state', 'makeflow', 'since', 'note')
+        self.state_column = table.add_columns('JD', 'state', 'makeflow', 'since', 'note')[1]
         table.focus()  # so the arrow keys move through the nights
         self.manager.take_lock()
         if self.manager.other_manager:
@@ -174,14 +192,17 @@ class ManagerApp(App):
             free_tb = self.manager.free_tb(), self.manager.free_tb('cold_root')
         except Exception as error:  # keep polling through a bad read (Lustre hiccup, half-written file, ...)
             self.manager.log(f'refresh failed: {error!r}')
-            nights, free_tb = self.nights, (None, None)
+            nights, free_tb = self.polled, (None, None)
         self.call_from_thread(self.show, nights, free_tb)
 
     def show(self, nights, free_tb):
-        """free_tb: the free space where the nights are, and in cold storage."""
-        self.nights, self.free_tb = nights, free_tb
+        """nights: in the queue's order. free_tb: the free space where the nights are, and in cold storage."""
+        selected = self.selected_jd()  # before the nights change, so the cursor stays on the night, not the row
+        self.polled, self.free_tb = nights, free_tb
+        if self.by_state:
+            nights = sorted(nights, key=lambda night: state_order(night.state, self.manager.config))
+        self.nights = nights
         table = self.query_one('#nights', DataTable)
-        selected = self.selected_jd()
         table.clear()
         for night in nights:
             table.add_row(night.jd, Text(night.state.label, style=status_style(night.state)),
@@ -342,6 +363,16 @@ class ManagerApp(App):
                         severity='warning')
             return
         self.attempt(setattr, self.manager, 'auto', not self.manager.auto)
+
+    def action_sort(self):
+        """Sort the nights by state, or put them back in the queue's order."""
+        self.by_state = not self.by_state
+        column = self.query_one('#nights', DataTable).columns[self.state_column]
+        column.label = Text('state ▼' if self.by_state else 'state')
+        column.content_width = max(column.content_width, column.label.cell_len)
+        self.show(self.polled, self.free_tb)
+        self.notify('Sorted by state, with nights not yet started last.' if self.by_state
+                    else f'In the queue\'s order ({self.manager.config.nights_file.name}).')
 
     def action_start(self):
         if not (night := self.need_night()):
