@@ -6,10 +6,10 @@
 
 # H6C IDR3.2 validation post-LST power-spectrum workflow.
 # Uses the same bands as pipelines/h6c/idr3/v2/post-lstbin/h6c_pspec_11band_updated.toml.
-# Inputs: the validation's FR0-filtered LST-stack files (zen.LST.baseline.*.sum.FR0filt.uvh5), symlinked
-# into their own output directory, as in the data run's FR0filt pspec run, and passed as positional
-# arguments to build_makeflow_from_config.py. Every job writes to its input file's directory.
-# See RUNNING_VALIDATION.md, "Power spectra".
+# For stacks without the per-night FR0 filter, symlink zen.LST.baseline.*.sum.uvh5
+# into a dedicated output directory and pass those links to build_makeflow_from_config.py.
+# For a filtered comparison, use *.sum.FR0filt.uvh5 in a separate directory.
+# Every job writes to its input file's directory.
 
 [Options]
 makeflow_type = "analysis"
@@ -111,7 +111,7 @@ EFIELD_HEALPIX_BEAM_FILE = "/lustre/aoc/projects/hera/h6c-analysis/IDR3/beam_sim
 TAPER = "bh"
 INCLUDE_INTERLEAVE_AUTO_PS = false
 STORE_WINDOW_FUNCTIONS = false
-PSPEC_LST_AVG_RANGES = "1.0~10.0" # carves out PSR J0628-28 and PSR J0742-2822
+PSPEC_LST_AVG_RANGES = "1.0~6.0,8.2~10.0" # carves out PSR J0628-28 and PSR J0742-2822
 
 [WorkFlow]
 actions = [
