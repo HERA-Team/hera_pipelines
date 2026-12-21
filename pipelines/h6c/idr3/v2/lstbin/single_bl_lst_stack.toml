@@ -103,6 +103,7 @@ GAUSS_FIT_BUFFER_CUT=1e-5
 CG_TOL=1e-6
 CG_ITER_LIM=500
 FR0_FILTER=true
+FR0_NINTERLEAVE = 4  # Match post-lstbin NINTERLEAVE so nightly fits keep the streams independent.
 FR0_HALFWIDTH=0.01 # in mHz
 FR0_FILT_AUTOS=false
 
