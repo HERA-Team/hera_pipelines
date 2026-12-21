@@ -53,7 +53,6 @@ skip_outriggers = true  # the full_day_antenna_flagging notebook uses it too
 cross_rfi_min_samp_frac = 0.15
 packet_max_array_median = 1.5  # the packet screen ignores chunks where the typical baseline's chi^2 is up by this factor
 cross_rfi_filter_delay = 750.0  # in ns
-cross_rfi_noise_delay = 100.0  # in ns; the autocorrelations that set the weights and the predicted noise are smoothed on this scale
 cross_rfi_z_thresh = 4.0
 cross_rfi_ws_z_thresh = 2.0
 rfi_dpss_halfwidth = 300e-9  # in s
