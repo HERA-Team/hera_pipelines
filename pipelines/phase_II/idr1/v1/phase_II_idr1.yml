@@ -10,6 +10,8 @@ dependencies:
   - cartopy
   - coverage
   - coveralls
+  - cuda-version=12  # the GPU nodes' driver is a CUDA 12 one
+  - cupy
   - cython
   - deprecation
   - flake8
@@ -30,7 +32,7 @@ dependencies:
   - matplotlib
   - memory_profiler
   - nodejs
-  - numpy
+  - numpy=2.3.5
   - optax
   - pandas>=3
   - papermill
