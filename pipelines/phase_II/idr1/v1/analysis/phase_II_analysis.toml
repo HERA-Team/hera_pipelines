@@ -746,6 +746,5 @@ prereq_chunk_size = "all"
 chunk_size = 1
 stride_length = "all"
 time_centered = false
-ncpu = 8  # files are read and compressed in parallel
 args = ["{basename}",
         "${NOTEBOOK_OPTS:toml_file}"]

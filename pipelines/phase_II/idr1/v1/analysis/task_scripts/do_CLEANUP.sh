@@ -20,13 +20,6 @@ jd=$(get_int_jd $(basename ${fn}))
 cd "$(dirname "${fn}")"
 sb_dir=$(dirname $(get_filename ${toml_file} CORNER_TURN_MAP))  # where the single-baseline files are
 
-ncpu=${SLURM_CPUS_PER_TASK:-1}  # from the action's ncpu
-# pigz is gzip on several cores, and writes the same format
-compress=gzip
-if command -v pigz > /dev/null; then
-    compress="pigz -p ${ncpu}"
-fi
-
 # --------------------------------------------------------------------
 # Helper: write ARCHIVE from the files listed on stdin, one per line, and list them in ARCHIVE.contents.txt.
 # The list is tar's input (-T, so that tens of thousands of baselines don't overflow the command line),
@@ -44,7 +37,7 @@ make_tar () {
         rm -f "${archive}.contents.txt.tmp"
         exit 1
     fi
-    python "$(dirname "${DATA_PRODUCTS_PY}")/tar_files.py" ${ncpu} < "${archive}.contents.txt.tmp" | ${compress} > "${archive}"
+    tar -czf "${archive}" -T "${archive}.contents.txt.tmp"
     mv "${archive}.contents.txt.tmp" "${archive}.contents.txt"
     echo "Wrote ${archive} ($(wc -l < "${archive}.contents.txt" | tr -d ' ') files, $(du -h "${archive}" | cut -f1))."
 }
