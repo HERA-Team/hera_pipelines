@@ -32,7 +32,7 @@ dependencies:
   - matplotlib
   - memory_profiler
   - nodejs
-  - numpy=2.3.5
+  - numpy<2.4  # pyuvdata needs numba<0.63, which needs this
   - optax
   - pandas>=3
   - papermill
