@@ -642,7 +642,7 @@ args = ["{basename}",
 [SINGLE_BASELINE_SKY_FILTERED_SNR_NOTEBOOK]  # per file: 2D DPSS filter of the single-baseline files the corner-turn map assigns to it, keeping only what is not sky-like, as an SNR (H6C single_baseline_2D_filtered_SNRs)
 prereqs = "CORNER_TURN_SINGLE_JD"
 prereq_chunk_size = "all"
-mem = 24000  # as in H6C
+mem = 15500  # the largest of these jobs peak near 4 GB
 args = ["{basename}",
         "${NOTEBOOK_OPTS:toml_file}",
         "${NOTEBOOK_OPTS:nb_template_dir}",
@@ -680,7 +680,7 @@ args = ["{basename}",
 [SINGLE_BASELINE_PI_DLYFILT_SNR_NOTEBOOK]  # per file: pseudo-Stokes I of the single-baseline files the corner-turn map assigns to it, source models subtracted, delay-filtered, as an SNR (single_baseline_pI_SNR without the FRF; H6C SINGLE_BASELINE_PI_SNR_NOTEBOOK_WITHOUT_FRF)
 prereqs = "PER_NIGHT_SOURCE_FILTERING_NOTEBOOK"
 prereq_chunk_size = "all"
-mem = 24000
+mem = 15500  # the largest of these jobs peak near 4 GB
 args = ["{basename}",
         "${NOTEBOOK_OPTS:toml_file}",
         "${NOTEBOOK_OPTS:nb_template_dir}",
@@ -701,7 +701,7 @@ args = ["{basename}",
 [SINGLE_BASELINE_PI_FRF_SNR_NOTEBOOK]  # per file: the same notebook again under the delay-filtered round's flags, now also fringe-rate filtered (H6C SINGLE_BASELINE_PI_SNR_NOTEBOOK_WITH_FRF)
 prereqs = "FULL_DAY_RFI_PI_DLYFILT_NOTEBOOK"
 prereq_chunk_size = "all"
-mem = 24000
+mem = 15500  # the largest of these jobs peak near 4 GB
 args = ["{basename}",
         "${NOTEBOOK_OPTS:toml_file}",
         "${NOTEBOOK_OPTS:nb_template_dir}",
@@ -722,7 +722,7 @@ args = ["{basename}",
 [SINGLE_BASELINE_WIENER_INPAINT_NOTEBOOK]  # per file, the final step: inpaints the single-baseline files the corner-turn map assigns to it under the night's final flags by a 2D Wiener fill about the LST-stacked sky model where one exists (cross-correlations only) and about a 2D DPSS fit of the data where not (replaces H6C single_baseline_scaffolded_and_feathered_inpainter + single_baseline_2D_informed_inpaint)
 prereqs = "FULL_DAY_RFI_PI_FRF_NOTEBOOK"
 prereq_chunk_size = "all"
-mem = 24000
+mem = 15500  # the largest of these jobs peak near 8 GB
 args = ["{basename}",
         "${NOTEBOOK_OPTS:toml_file}",
         "${NOTEBOOK_OPTS:nb_template_dir}",
